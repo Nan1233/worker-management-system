@@ -27,7 +27,7 @@ const aggregateMachineDefects = (lines = []) => {
   return [...merged.values()];
 };
 
-const calculateMachineLinePerformance = (line = {}, can = false) => {
+const calculateMachineLinePerformance = (line = {}, can = false, isMai = false) => {
   const ok = Math.max(0, safeNumber(line.ok_quantity));
   // Production quantity is authoritative from the saved report line.
   // Defect detail is a breakdown and must never rewrite the saved NG total.
@@ -38,7 +38,13 @@ const calculateMachineLinePerformance = (line = {}, can = false) => {
   const countedOutput = can === true ? physicalOutput : ok + countedNg;
   const machineHours = Math.max(0, safeNumber(line.machine_time_hours));
   const standardOutput = Math.max(0, safeNumber(line.standard_output));
-  const maximumOutput = Math.max(0, safeNumber(line.maximum_output)) || standardOutput * machineHours;
+  const nullableNumber = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+  const savedMaximum = nullableNumber(line.maximum_output);
+  const runHours = nullableNumber(line.actual_time_hours);
+  const runStandard = nullableNumber(line.standard_output);
+  const maximumOutput = isMai ? savedMaximum ?? (runHours === null || runStandard === null ? null : runStandard * runHours)
+    : Math.max(0, safeNumber(line.maximum_output)) || standardOutput * machineHours;
+  const runHoursStatus = isMai && runHours === null ? 'MISSING_RUN_HOURS' : null;
   const earnedStandardHours = standardOutput > 0 ? countedOutput / standardOutput : 0;
 
   return {
@@ -51,7 +57,8 @@ const calculateMachineLinePerformance = (line = {}, can = false) => {
     counted_output: countedOutput,
     maximum_output: maximumOutput,
     earned_standard_hours: earnedStandardHours,
-    machine_efficiency_percent: maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
+    machine_efficiency_percent: maximumOutput === null ? null : maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
+    runHoursStatus,
     ok_rate_percent: physicalOutput > 0 ? (ok / physicalOutput) * 100 : 0,
     ng_rate_percent: physicalOutput > 0 ? (ng / physicalOutput) * 100 : 0,
   };
@@ -151,12 +158,14 @@ const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEv
   if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { extra = null; } }
   const gcMachine = mode === 'MACHINE' && (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1);
   const authoritativeGC = gcMachine && (Boolean(extra?.gc_group_request_id) || rawLines.some(line => Number(line.machine_event_id) > 0));
-  if (mode === "MANUAL" || (!gcMachine && rawLines.length === 0)) return calculateManualPerformance(report);
+  const isMai = String(report.process_code || '').trim().toUpperCase() === 'MAI' || (!String(report.process_code || '').trim() && Number(report.process_id) === 2);
+  const maiMachine = isMai && mode === 'MACHINE';
+  if (mode === "MANUAL" || (!gcMachine && !maiMachine && rawLines.length === 0)) return calculateManualPerformance(report);
 
   const can = Number(report.process_id) === 8 || String(report.process_code || '').toUpperCase() === 'CAN';
   const seen = new Set();
   const lines = rawLines.map(line => {
-    const result = calculateMachineLinePerformance(line, can);
+    const result = calculateMachineLinePerformance(line, can, isMai);
     if (!authoritativeGC) return result;
     const id = Number(line.machine_event_id);
     const event = physicalEvents.get(id);
@@ -190,7 +199,7 @@ const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEv
   // Worker attendance is independent of machine hours, including historical GC rows without group data.
   const reportedActualHours = Math.max(0, safeNumber(report.actual_time));
   const actualWorkerHours = gcMachine ? netHours(report.worker_group_total_hours, report.worker_group_deduction_hours) : reportedActualHours > 0 ? reportedActualHours : totalMachineHours;
-  if (gcMachine && !lines.length) { totalMachineHours = null; maximumOutput = null; }
+  if ((gcMachine || maiMachine) && !lines.length) { totalMachineHours = null; maximumOutput = null; }
   const machineDefects = aggregateMachineDefects(lines);
 
   return {
@@ -200,6 +209,7 @@ const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEv
     manualPerformance: null,
     machinePerformance: {
       machine_count: machineCount,
+      runHoursStatus: maiMachine && (!lines.length || lines.some(line => line.runHoursStatus === 'MISSING_RUN_HOURS')) ? 'MISSING_RUN_HOURS' : null,
       total_machine_hours: totalMachineHours,
       total_ok: gcMachine && !lines.length ? null : totalOk,
       total_ng: gcMachine && !lines.length ? null : totalNg,

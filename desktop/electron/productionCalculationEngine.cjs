@@ -164,7 +164,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
 
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
-  const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
+  const missingMaiRun = processCode === 'MAI' && machinePerformance?.runHoursStatus === 'MISSING_RUN_HOURS';
+  const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0 || missingMaiRun;
 
   const isInspection = ['K1','K2'].includes(processCode);
   const adjustedOutput = ['MAI','DO'].includes(normalizeCode(report.process_code)) ? asNumber(report.actual_output) : (sx3 || isInspection || commonHourly)?enteredOutput:calculateAdjustedOutput({
@@ -184,7 +185,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     // Machine performance is itself a backend snapshot. Preserve it when it
     // exists, otherwise use the DB report fields above.
     outputPerHour = actualTime && adjustedOutput !== null ? adjustedOutput / actualTime : null;
-    plannedOutput = asNumber(machinePerformance.maximum_output);
+    plannedOutput = machinePerformance.maximum_output == null || String(machinePerformance.maximum_output).trim() === '' ? null : asNumber(machinePerformance.maximum_output);
     achievement = plannedOutput && adjustedOutput !== null ? adjustedOutput / plannedOutput : null;
   } else {
     outputPerHour = actualTime && adjustedOutput !== null ? adjustedOutput / actualTime : null;
@@ -199,9 +200,11 @@ function calculateProductionMetrics(report = {}, settings = {}) {
       && deductionTime !== null && deductionTime >= 0 && workingTime >= deductionTime
       ? workingTime - deductionTime : actualTime;
     actualTime = net;
-    ({plannedOutput, achievement} = calculateMaiDoTarget({
-      hours: net, hourlyStandard: standard, factor, output: adjustedOutput
-    }));
+    if (!(processCode === 'MAI' && hasMachinePerformance)) {
+      ({plannedOutput, achievement} = calculateMaiDoTarget({
+        hours: net, hourlyStandard: standard, factor, output: adjustedOutput
+      }));
+    }
     outputPerHour = net > 0 && adjustedOutput !== null && adjustedOutput >= 0 ? adjustedOutput / net : null;
   }
 
@@ -256,7 +259,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     outputPerHour,
     achievement,
     ngRate,
-    hasMachinePerformance
+    hasMachinePerformance,
+    runHoursStatus: machinePerformance?.runHoursStatus ?? null
   };
 }
 

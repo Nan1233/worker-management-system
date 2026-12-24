@@ -255,6 +255,26 @@ module.exports = {
                     : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: { ...current, ...data } });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                if (String(processRows?.[0]?.process_code || "").trim().toUpperCase() === "MAI") {
+                    // Preserve saved historical KH and standard on an unchanged run.
+                    const history = Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : [];
+                    const key = line => String(line.machine_code || "").trim().toUpperCase() + "\u0000" + String(line.product_code || "").trim();
+                    const byKey = new Map(history.map(line => [key(line), line]));
+                    normalizedMachineLines = normalizedMachineLines.map(line => {
+                        const prior = byKey.get(key(line));
+                        if (!prior) return line;
+                        const num = value => value == null || String(value).trim() === "" ? null : Number(value);
+                        const oldRun = num(prior.actual_time_hours);
+                        const newRun = num(line.actual_time_hours);
+                        const sameGross = Number(prior.machine_time_hours) === Number(line.machine_time_hours);
+                        const sameDeduction = Number(prior.deduction_time_hours) === Number(line.deduction_time_hours);
+                        if (!sameGross || !sameDeduction || (oldRun !== null && oldRun !== newRun)) return line;
+                        return { ...line, actual_time_hours: oldRun, maximum_output: prior.maximum_output,
+                            standard_output: prior.standard_output, standard_time_seconds: prior.standard_time_seconds,
+                            standard_source: prior.standard_source, product_standard_id: prior.product_standard_id,
+                            standard_version_id: prior.standard_version_id, machine_standard_id: prior.machine_standard_id };
+                    });
+                }
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const nextWorkerId = Number(data.worker_id || current.worker_id);
                 const previousCodes = Array.isArray(oldSnapshot?.machine_lines)

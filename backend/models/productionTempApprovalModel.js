@@ -130,6 +130,7 @@ function buildApprovedMachineLineValues(tempLines, approvedReportId) {
     line.machine_standard_id || null,
     line.product_code,
     line.machine_time_hours,
+    line.actual_time_hours ?? null,
     line.standard_output,
     line.standard_time_seconds || null,
     storedStandardSource(line.standard_source),
@@ -432,9 +433,9 @@ function buildApprovedMachineDefectsInsert(pendingDefects) {
 
 function buildApprovedMachineLinesInsert(tempLines, approvedReportId) {
   const columns = `report_id,machine_event_id,machine_id,machine_code,product_standard_id,standard_version_id,machine_standard_id,product_code,
-        machine_time_hours,standard_output,standard_time_seconds,standard_source,ok_quantity,ng_quantity,
+        machine_time_hours,actual_time_hours,standard_output,standard_time_seconds,standard_source,ok_quantity,ng_quantity,
         maximum_output,deduction_time_hours,deductions_json,counted_output,earned_standard_hours,defects_json,sort_order`;
-  const rowPlaceholder = `(${new Array(21).fill("?").join(",")})`;
+  const rowPlaceholder = `(${new Array(22).fill("?").join(",")})`;
   return {
     sql: `INSERT INTO production_report_machine_lines (${columns}) VALUES ${tempLines.map(() => rowPlaceholder).join(",")}`,
     params: buildApprovedMachineLineValues(tempLines, approvedReportId),

@@ -412,12 +412,13 @@ module.exports = {
                 Number(line.machine_standard_id) || null,
                 String(line.product_code || "").trim(),
                 Number(line.machine_time_hours) || 0,
+                line.actual_time_hours == null || String(line.actual_time_hours).trim() === '' ? null : Number(line.actual_time_hours),
                 Number(line.standard_output) || 0,
                 Number(line.standard_time_seconds) || null,
                 storedStandardSource(line.standard_source),
                 can ? quantityUnits(line.ok_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
                 can ? quantityUnits(line.ng_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
-                Number(line.maximum_output) || 0,
+                line.maximum_output == null || String(line.maximum_output).trim() === '' ? null : Number(line.maximum_output),
                 Number(line.deduction_time_hours) || 0,
                 JSON.stringify(Array.isArray(line.deductions) ? line.deductions : []),
                 Number(line.counted_output) || 0,
@@ -440,10 +441,10 @@ module.exports = {
 
         await query(executor, `INSERT INTO production_temp_machine_lines
             (temp_report_id, machine_event_id, machine_id, machine_code, product_standard_id, standard_version_id, machine_standard_id, product_code,
-             machine_time_hours, standard_output, standard_time_seconds, standard_source,
+             machine_time_hours, actual_time_hours, standard_output, standard_time_seconds, standard_source,
              ok_quantity, ng_quantity, maximum_output, deduction_time_hours, deductions_json, counted_output, earned_standard_hours,
              defects_json, sort_order)
-            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
+            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
 
         if (!defectRows.length) return;
         await query(executor,
@@ -475,11 +476,12 @@ module.exports = {
                     String(line.machine_code || "").trim(), Number(line.product_standard_id) || null,
                     Number(line.standard_version_id) || null, Number(line.machine_standard_id) || null,
                     String(line.product_code || "").trim(), Number(line.machine_time_hours) || 0,
+                    line.actual_time_hours == null || String(line.actual_time_hours).trim() === '' ? null : Number(line.actual_time_hours),
                     Number(line.standard_output) || 0, Number(line.standard_time_seconds) || null,
                     storedStandardSource(line.standard_source),
                     can ? quantityUnits(line.ok_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
                     can ? quantityUnits(line.ng_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
-                    Number(line.maximum_output) || 0, Number(line.deduction_time_hours) || 0,
+                    line.maximum_output == null || String(line.maximum_output).trim() === '' ? null : Number(line.maximum_output), Number(line.deduction_time_hours) || 0,
                     JSON.stringify(Array.isArray(line.deductions) ? line.deductions : []),
                     Number(line.counted_output) || 0, Number(line.earned_standard_hours) || 0,
                     JSON.stringify(Array.isArray(line.defects) ? line.defects : []), index + 1
@@ -498,10 +500,10 @@ module.exports = {
         if (!lineRows.length) return;
         await query(executor, `INSERT INTO production_temp_machine_lines
             (temp_report_id, machine_event_id, machine_id, machine_code, product_standard_id, standard_version_id, machine_standard_id, product_code,
-             machine_time_hours, standard_output, standard_time_seconds, standard_source,
+             machine_time_hours, actual_time_hours, standard_output, standard_time_seconds, standard_source,
              ok_quantity, ng_quantity, maximum_output, deduction_time_hours, deductions_json, counted_output, earned_standard_hours,
              defects_json, sort_order)
-            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
+            VALUES ${lineRows.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").join(", ")}`, lineRows.flat());
         if (!defectRows.length) return;
         await query(executor,
             `INSERT INTO production_temp_machine_defects
