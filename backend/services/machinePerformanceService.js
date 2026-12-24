@@ -113,6 +113,11 @@ const calculateGcPhysicalEventOutput = (machineLines = [], physicalEvents = new 
     if (!event || String(event.status || '').toLowerCase() !== 'approved') {
       return { total_ok: null, total_ng: null, total_output: null, event_count: null };
     }
+    // SQL NULL and empty strings are unknown, not legitimate zero production.
+    if ([event.physical_ok_quantity, event.physical_ng_quantity, event.physical_total_output]
+      .some(value => value == null || String(value).trim() === '')) {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
     const ok = Number(event.physical_ok_quantity);
     const ng = Number(event.physical_ng_quantity);
     const output = Number(event.physical_total_output);
