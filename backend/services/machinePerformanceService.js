@@ -105,10 +105,13 @@ const calculateGcPhysicalEventOutput = (machineLines = [], physicalEvents = new 
   const events = physicalEvents instanceof Map ? physicalEvents : new Map();
   const seen = context?.seenEvents instanceof Set ? context.seenEvents : new Set();
   let totalOk = 0, totalNg = 0, totalOutput = 0, eventCount = 0;
+  // Commit event identity only after every new event in this batch validates.
+  // Otherwise an invalid second event would suppress a valid first event on retry.
+  const pendingIds = new Set();
   for (const line of lines) {
     const id = Number(line?.machine_event_id);
     if (!Number.isSafeInteger(id) || id <= 0) continue;
-    if (seen.has(id)) continue;
+    if (seen.has(id) || pendingIds.has(id)) continue;
     const event = events.get(id);
     if (!event || String(event.status || '').toLowerCase() !== 'approved') {
       return { total_ok: null, total_ng: null, total_output: null, event_count: null };
@@ -128,9 +131,10 @@ const calculateGcPhysicalEventOutput = (machineLines = [], physicalEvents = new 
       || !Number.isSafeInteger(totalOutput + output)) {
       return { total_ok: null, total_ng: null, total_output: null, event_count: null };
     }
-    seen.add(id);
+    pendingIds.add(id);
     totalOk += ok; totalNg += ng; totalOutput += output; eventCount += 1;
   }
+  for (const id of pendingIds) seen.add(id);
   return { total_ok: totalOk, total_ng: totalNg, total_output: totalOutput, event_count: eventCount };
 };
 
