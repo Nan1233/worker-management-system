@@ -54,3 +54,16 @@ test('null physical event quantity remains unknown rather than zero', () => {
     assert.equal(result.total_output, null, field);
   }
 });
+
+test('invalid second event does not consume valid first event identity', () => {
+  const context = { seenEvents: new Set() };
+  const events = new Map([[71, event], [72, { ...event, id: 72, physical_total_output: null }]]);
+  const failed = calculateGcPhysicalEventOutput(
+    [{ machine_event_id: 71 }, { machine_event_id: 72 }], events, context
+  );
+  assert.equal(failed.total_output, null);
+  assert.equal(context.seenEvents.size, 0);
+  const retry = calculateGcPhysicalEventOutput([{ machine_event_id: 71 }], events, context);
+  assert.equal(retry.total_output, 100);
+  assert.deepEqual([...context.seenEvents], [71]);
+});
