@@ -1,6 +1,6 @@
 'use strict';
 const {calculateMaiDoTarget,calculateMaiDoMonthlyScore,asNumber,validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
-const {summarizeSaved}=require('../../shared/xlbvSavedSummary.cjs');
+const {summarizeSaved,savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
 const {normalizeDateKey}=require('../../shared/excelDateKey.cjs');
 
 // Worker plan uses historical rate × net working hours × saved training.
@@ -31,13 +31,14 @@ function buildMonthlySummaries(rows,processes){
  }
  return [...groups.values()].map(({rows,...identity})=>{
   let score=calculateMaiDoMonthlyScore(rows);
+  const unresolvedXlbv=identity.process_code==='XLBV'&&rows.some(row=>!savedMapping(row.report));
   // Owner v1: only explicit saved direct mappings contribute to H4.
   if(identity.process_code==='XLBV'){
    const units=rows.every(row=>validProcessQuantity(row.output,'XLBV'))?rows.reduce((sum,row)=>sum+quantityUnits(row.output,'XLBV'),0):NaN;
    const mapped=summarizeSaved(rows.map(row=>row.report));
    // Do not publish numeric worker quantity for a month containing an
    // unmapped historical XLBV report: the verified subset is not the full month.
-   score={output:!mapped.unresolvedCount&&Number.isSafeInteger(units)?units:null,plannedOutput:mapped.E4,achievement:mapped.G4,score:mapped.H4};
+   score={output:!unresolvedXlbv&&Number.isSafeInteger(units)?units:null,plannedOutput:mapped.E4,achievement:mapped.G4,score:mapped.H4};
   }
   if(identity.process_code==='SX3'){
    // Saved whole-piece output is independent of an unavailable target.
@@ -59,7 +60,7 @@ function buildMonthlySummaries(rows,processes){
    const code=identity.process_code;
    const quantityTotal=key=>{
     // XLBV approved quantities require a valid saved mapping for every row.
-    if(code==='XLBV' && rows.some(row=>!require('../../shared/xlbvSavedSummary.cjs').savedMapping(row.report)))return null;
+    if(unresolvedXlbv)return null;
     if(!['CAN','EP','XLBV','SX3'].includes(code)){
      const values=rows.map(row=>asNumber(row[key]));
      return values.every(v=>v!==null&&v>=0)&&Number.isFinite(values.reduce((a,b)=>a+b,0))?values.reduce((a,b)=>a+b,0):null;
@@ -69,6 +70,7 @@ function buildMonthlySummaries(rows,processes){
     return Number.isSafeInteger(units)?units/(code==='CAN'?100:1):null;
    };
    const hoursTotal=key=>{
+    if(unresolvedXlbv)return null;
     // Saved DECIMAL(12,4) hours: aggregate exact ten-thousandths before deriving productivity.
     const units=rows.map(row=>row[key]===null||!Number.isFinite(row[key])||row[key]<0?NaN:Math.round(row[key]*10000));
     if(!units.every(Number.isSafeInteger))return null;
