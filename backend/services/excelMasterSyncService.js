@@ -98,7 +98,7 @@ async function preview(options = {}, actor = null) {
   const connection = await db.promise().getConnection();
   try {
     const existing = await loadExisting(connection, config, processIds);
-    const changes = compareRows(config, validated, existing, { allowDeactivate });
+    const changes = compareRows(config, validated, existing, { allowDeactivate: allowDeactivate && validated.invalid.length === 0 });
     return { entityType, changes, invalid: validated.invalid, summary: summarize(changes, validated.invalid) };
   } finally {
     connection.release();
@@ -132,7 +132,7 @@ async function apply(payload, actor) {
   assertSyncOptionsAllowed(payload, actor);
   if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode:403, code:'PERMISSION_DENIED', isPublic:true });
   const result = await preview(payload, actor);
-  if (result.invalid.length && payload.rejectOnInvalid !== false) {
+  if (result.invalid.length && (payload.rejectOnInvalid !== false || payload.allowDeactivate === true)) {
     throw Object.assign(new Error(`Có ${result.invalid.length} dòng không hợp lệ; chưa ghi dữ liệu`), {
       statusCode: 422,
       code: 'MASTER_VALIDATION_FAILED',
