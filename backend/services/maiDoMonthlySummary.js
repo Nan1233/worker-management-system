@@ -1,3 +1,4 @@
+const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 'use strict';
 const {calculateMaiDoTarget,calculateMaiDoMonthlyScore,asNumber,validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const {summarizeSaved,savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
@@ -22,8 +23,9 @@ function buildMonthlySummaries(rows,processes){
   const factor=['CAN','EP'].includes(code)?1:percent!==null&&percent>=0&&percent<=100?percent/100:null;
   const machine=String(row.operation_mode||'').trim().toUpperCase()==='MACHINE'||Number((row.machinePerformance||row.machine_performance)?.machine_count||0)>0;
   const output=['CAN','EP','XLBV','SX3'].includes(code) && !validProcessQuantity(row.actual_output,code) ? null : asNumber(row.actual_output);
-  const storedNet=asNumber(row.actual_time);
-  const gross=asNumber(row.total_time), deduction=asNumber(row.deduction_time);
+  const invalidK2Hours=code==='K2'&&!validateK2Hours(row).valid;
+  const storedNet=invalidK2Hours?null:asNumber(row.actual_time);
+  const gross=invalidK2Hours?null:asNumber(row.total_time), deduction=invalidK2Hours?null:asNumber(row.deduction_time);
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
   const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&deduction>=0&&gross>=deduction?gross-deduction:storedNet;
   const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});

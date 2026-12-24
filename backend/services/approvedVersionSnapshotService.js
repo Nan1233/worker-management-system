@@ -1,3 +1,6 @@
+const { getProcessMachinePolicy } = require('../domain/processMachinePolicy');
+const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
+const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 const APPROVED_SNAPSHOT_SCHEMA_VERSION = 2;
 
 const REPORT_FIELDS = [
@@ -202,6 +205,29 @@ function validateApprovedVersionSnapshot(value) {
       pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `deductions[${index}]`, 'Deduction snapshot không hợp lệ');
     }
   });
+
+  // Explicit K2 snapshots must preserve the independent V/W/E/F contract.
+  if (getProcessMachinePolicy(report.process_id).code === 'K2') {
+    const k2 = validateK2Hours(report);
+    const numeric = value => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+    const same = (value, expected) => Number.isFinite(numeric(value)) && Math.abs(numeric(value) - numeric(expected)) <= .02;
+    if (!k2.valid) pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', 'report.extra_data', 'Giờ Kiểm 2 V/W/E/F không hợp lệ');
+    if (!k2.legacy && k2.valid) {
+      if (![report.tt_ok, report.tt_ng, report.actual_output].every(v => validProcessQuantity(v, 'K2')) ||
+          Number(report.actual_output) !== Number(report.tt_ok) + Number(report.tt_ng)) {
+        pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', 'report.actual_output', 'Sản lượng Kiểm 2 không hợp lệ');
+      }
+      if (isMachineMode(report)) {
+        const line = snapshot.machineLines[0]?.line;
+        if (snapshot.machineLines.length !== 1 || !line ||
+            !same(line.machine_time_hours, report.total_time) ||
+            !same(line.deduction_time_hours, report.deduction_time) ||
+            Number(report.actual_time) <= 0) {
+          pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', 'machineLines', 'Giờ máy Kiểm 2 không khớp snapshot');
+        }
+      }
+    }
+  }
 
   const seenLineKeys = new Set();
   snapshot.machineLines.forEach((entry, index) => {
