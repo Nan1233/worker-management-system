@@ -21,6 +21,11 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
       ? 'NO_DEDUCTION_RECORDED' : 'TOTAL_ONLY_NO_BREAKDOWN' };
   }
 
+  // Missing physical snapshots must remain blank in the audit worksheet.
+  // Number(null) === 0 would otherwise manufacture an approved zero quantity.
+  const physicalNumber = value => value == null || String(value).trim() === ''
+    ? null : (() => { const number = asNumber(value); return Number.isFinite(number) ? number : null; })();
+
   function addPhysicalMachineEventsMetadata(workbook, processData) {
     const existing = workbook.getWorksheet('_KTC_MACHINE_EVENTS');
     if (existing) workbook.removeWorksheet(existing.id);
@@ -42,10 +47,10 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
       sheet.addRow([
         id, event.work_date || null, asText(event.shift), Number(event.machine_id || 0) || null,
         asText(event.machine_code), asText(event.product_code),
-        asNumber(event.physical_ok_quantity), asNumber(event.physical_ng_quantity),
-        asNumber(event.physical_counted_output), asNumber(event.physical_total_output),
-        asNumber(event.machine_time_hours), asNumber(event.maximum_output),
-        asNumber(event.standard_output),
+        physicalNumber(event.physical_ok_quantity), physicalNumber(event.physical_ng_quantity),
+        physicalNumber(event.physical_counted_output), physicalNumber(event.physical_total_output),
+        physicalNumber(event.machine_time_hours), physicalNumber(event.maximum_output),
+        physicalNumber(event.standard_output),
         asText(event.status), deduction.hours, deduction.detailsJson, deduction.status
       ]);
     }
