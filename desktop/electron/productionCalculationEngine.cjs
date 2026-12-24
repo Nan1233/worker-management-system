@@ -97,8 +97,29 @@ function calculateAdjustedOutput({ enteredOutput, ok, countedNg, factor, setting
 }
 
 
+function cvkOperationalMetrics(report) {
+  // Keep Desktop's approved-row projection aligned with Backend CVK semantics.
+  // CVK snapshots are whole-piece values; absent/invalid snapshots stay unknown.
+  const metrics = xlbvOperationalMetrics(report);
+  const zeroSnapshot = value => asNumber(value) === 0 ? 0 : null;
+  const hasSnapshot = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
+  const raw = hasSnapshot ? report.training_percent_snapshot : report.training_percent;
+  const missing = hasSnapshot && (raw == null || String(raw).trim() === '');
+  const trainingPercent = missing ? null : normalizeTrainingPercent(raw);
+  const enteredOutput = zeroSnapshot(report.actual_output);
+  const ng = zeroSnapshot(report.tt_ng);
+  return {...metrics, ok:zeroSnapshot(report.tt_ok), allNg:ng, countedNg:ng,
+    enteredOutput, adjustedOutput:enteredOutput, standard:zeroSnapshot(report.standard_output),
+    trainingPercent, trainingFactor:trainingPercent === null ? null : trainingPercent / 100,
+    trainingSnapshotAvailable:!missing, outputPerHour:null, ngRate:null};
+}
+
 function calculateProductionMetrics(report = {}, settings = {}) {
   if (isXlbvReport(report)) return xlbvOperationalMetrics(report);
+  const processCode = normalizeCode(report.process_code);
+  if (processCode === 'CVK' || (!processCode && [30002,60006].includes(Number(report.process_id)))) {
+    return cvkOperationalMetrics(report);
+  }
   const resolved = resolveSettings(settings);
   const processCode = resolveHourlyProcessCode(report);
   const sx3=normalizeCode(report.process_code)==='SX3'||Number(report.process_id)===9;
