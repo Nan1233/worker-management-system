@@ -25,6 +25,9 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   // XLBV requires worker-selected classification and a server-validated mapping.
   // Excel create bypasses the temp submission producer; fail closed rather than
   // insert an approved report with no authoritative xlbv_mapping_v1.
+  if (Object.hasOwn(require('../../shared/productionMetricPrimitives.cjs').parseExtraData(data?.extra_data, true), 'xlbv_mapping_v1')) {
+    throw httpError(422, 'XLBV_EXCEL_MAPPING_NOT_ACCEPTED', 'Excel không được tự tạo mapping XLBV');
+  }
   if (processCode === 'XLBV') throw httpError(422, 'XLBV_EXCEL_CREATE_REQUIRES_WORKER_MAPPING', 'XLBV phải được công nhân nhập và phân loại trước khi phê duyệt; không hỗ trợ tạo mới trực tiếp từ Excel');
   // The generic Excel create path has a product-based duplicate identity and
   // does not enforce CVK's canonical work type. Use the existing CVK producer.
