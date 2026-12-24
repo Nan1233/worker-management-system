@@ -1,6 +1,6 @@
 const { shortageHours, countedNg, FIELD, validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const gcAccounting = require("../services/gcAccountingSnapshotService");
-const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
+const { parseExtraData, validProcessQuantity, quantityUnits } = require("../../shared/productionMetricPrimitives.cjs");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
@@ -91,6 +91,10 @@ module.exports = {
             const hasMachineLines = Object.prototype.hasOwnProperty.call(data, "machine_lines");
             const deductions = Array.isArray(data.deductions) ? data.deductions : [];
             const defects = Array.isArray(data.defects) ? data.defects : [];
+            const can = Number(current.process_id) === 8;
+            if (can && defects.some(item => !validProcessQuantity(item?.quantity, "CAN"))) {
+                throw Object.assign(new Error("Chi tiết NG Cán không hợp lệ"), {status:422,code:"NG_DETAIL_QUANTITY_INVALID",isPublic:true});
+            }
             await require("../services/customReportCategoryService").ensureCustomReportCategories({
                 processId: Number(current.process_id), defects, deductions,
                 query: (sql, params) => query(connection, sql, params),
@@ -139,7 +143,7 @@ module.exports = {
                 const requestedId = Number(item.defect_type_id) || 0;
                 const master = (requestedId && defectById.get(requestedId)) || defectByName.get(String(item.defect_name || "").trim());
                 if (!master) throw new Error(`Loại NG "${String(item.defect_name || "").trim() || "không xác định"}" không tồn tại trong công đoạn`);
-                return { defect_type_id: Number(master.id), quantity: Math.max(0, Math.trunc(Number(item.quantity) || 0)) };
+                return { defect_type_id: Number(master.id), quantity: can ? quantityUnits(item.quantity, "CAN") : Math.max(0, Math.trunc(Number(item.quantity) || 0)) };
             });
             const deductionTotals = new Map();
             for (const item of normalizedDeductions) deductionTotals.set(item.deduction_type_id, (deductionTotals.get(item.deduction_type_id) || 0) + item.hours);
@@ -148,7 +152,7 @@ module.exports = {
             const defectTotals = new Map();
             for (const item of normalizedDefects) defectTotals.set(item.defect_type_id, (defectTotals.get(item.defect_type_id) || 0) + item.quantity);
             normalizedDefects.length = 0;
-            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: Math.trunc(quantity) })));
+            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: can ? quantity / 100 : Math.trunc(quantity) })));
             if (hasDeductions) {
                 data.deduction_time = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
                 data.actual_time = Math.max(0, Number(Object.prototype.hasOwnProperty.call(data, "actual_time") ? data.actual_time : current.actual_time) || 0);
@@ -160,7 +164,7 @@ module.exports = {
             const machineLinesOwnNg = (hasMachineLines && Array.isArray(data.machine_lines) && data.machine_lines.length > 0)
                 || (!hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE");
             if (hasDefects) {
-                if (!machineLinesOwnNg) data.tt_ng = explicitK2 ? countedNg(normalizedDefects.map(item=>({...item,defect_name:defectById.get(Number(item.defect_type_id))?.defect_name}))) : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+                if (!machineLinesOwnNg) data.tt_ng = explicitK2 ? countedNg(normalizedDefects.map(item=>({...item,defect_name:defectById.get(Number(item.defect_type_id))?.defect_name}))) : can ? normalizedDefects.reduce((sum, item) => sum + quantityUnits(item.quantity, "CAN"), 0) / 100 : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
                 if (!hasMachineLines) {
                     // The normalized defect ids all came from defectMaster above.
                     const calculationDefects = normalizedDefects.map((item) => ({ ...item, defect_code: defectById.get(Number(item.defect_type_id))?.defect_code || null, defect_name: defectById.get(Number(item.defect_type_id))?.defect_name || null }));
