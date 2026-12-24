@@ -66,3 +66,21 @@ test('backend validator, shared output rule, Desktop engine and Excel loader agr
     assert.doesNotMatch(source, /exclude_kqd_from_tt|excludeKqd|kqdExclusion/, rel);
   }
 });
+
+test('CAN edit recalculation preserves decimal OK and all NG including KQD', () => {
+  assert.deepEqual(recalculateReportOutput({ processId: 8, ttOk: 10.12, defects: [
+    { defect_code: 'KQD', quantity: 0.1 }, { defect_code: 'BAVIA', quantity: 0.2 }
+  ] }), { ttOk: 10.12, totalNg: 0.3, countedNg: 0.3, actualOutput: 10.42 });
+});
+
+test('CAN decimal recalculation accepts zero and decimal strings', () => {
+  assert.deepEqual(recalculateReportOutput({ processId: 8, ttOk: '0.00', defects: [
+    { quantity: '0.01' }, { quantity: '0.02' }
+  ] }), { ttOk: 0, totalNg: 0.03, countedNg: 0.03, actualOutput: 0.03 });
+});
+
+test('CAN decimal recalculation rejects excess precision and negative quantities', () => {
+  for (const quantity of [0.001, -0.01]) {
+    assert.throws(() => recalculateReportOutput({ processId: 8, ttOk: 1, defects: [{ quantity }] }), RangeError);
+  }
+});
