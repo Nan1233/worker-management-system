@@ -32,11 +32,11 @@ function assertSyncOptionsAllowed(options, actor) {
   }
 }
 
-async function loadExisting(connection, config, processIds) {
+async function loadExisting(connection, config, processIds, lock = false) {
   if (!processIds.length) return [];
   const placeholders = processIds.map(() => '?').join(',');
   const [rows] = await connection.query(
-    `SELECT id, ${config.fields.join(', ')}, status, source_hash FROM ${config.table} WHERE process_id IN (${placeholders})`,
+    `SELECT id, ${config.fields.join(', ')}, status, source_hash FROM ${config.table} WHERE process_id IN (${placeholders})${lock ? ' FOR UPDATE' : ''}`,
     processIds
   );
   return rows;
@@ -131,26 +131,32 @@ async function apply(payload, actor) {
   assertSyncActor(actor);
   assertSyncOptionsAllowed(payload, actor);
   if (!(await hasPermission(actor, 'EXCEL_MASTER_SYNC'))) throw Object.assign(new Error('Bạn không có quyền đồng bộ dữ liệu chuẩn từ Excel'), { statusCode:403, code:'PERMISSION_DENIED', isPublic:true });
-  const result = await preview(payload, actor);
-  if (result.invalid.length && (payload.rejectOnInvalid !== false || payload.allowDeactivate === true)) {
-    throw Object.assign(new Error(`Có ${result.invalid.length} dòng không hợp lệ; chưa ghi dữ liệu`), {
-      statusCode: 422,
-      code: 'MASTER_VALIDATION_FAILED',
-      details: result
-    });
-  }
-  const activeCount = result.changes.filter((item) => item.action !== 'DEACTIVATE').length;
-  const deactivationCount = result.summary.deactivate;
-  const threshold = 10;
-  if (deactivationCount > 0 && (activeCount === 0 || deactivationCount / activeCount * 100 > threshold) && payload.force !== true) {
-    throw Object.assign(new Error(`Số bản ghi ngừng hoạt động vượt ${threshold}%; cần force=true sau khi kiểm tra`), { statusCode: 409, details: result });
-  }
-
   const config = ENTITY_CONFIGS[payload.entityType];
+  if (!config) throw Object.assign(new Error('Loại dữ liệu đồng bộ không hợp lệ'), { statusCode: 400 });
+  const processIds = collectWorkbookProcessIds(payload.rows);
+  await assertProcessesScope(actor, processIds, { action: 'EXCEL_MASTER_SYNC_PREVIEW' });
+  const validated = validateRows(config, payload.rows);
   const connection = await db.promise().getConnection();
   let batchId;
   try {
     await connection.beginTransaction();
+    const existing = await loadExisting(connection, config, processIds, true);
+    const changes = compareRows(config, validated, existing, { allowDeactivate: payload.allowDeactivate === true && validated.invalid.length === 0 });
+    const result = { entityType: payload.entityType, changes, invalid: validated.invalid, summary: summarize(changes, validated.invalid) };
+    if (result.invalid.length && (payload.rejectOnInvalid !== false || payload.allowDeactivate === true)) {
+      throw Object.assign(new Error(`Có ${result.invalid.length} dòng không hợp lệ; chưa ghi dữ liệu`), {
+        statusCode: 422,
+        code: 'MASTER_VALIDATION_FAILED',
+        details: result
+      });
+    }
+    const activeCount = result.changes.filter((item) => item.action !== 'DEACTIVATE').length;
+    const deactivationCount = result.summary.deactivate;
+    const threshold = 10;
+    if (deactivationCount > 0 && (activeCount === 0 || deactivationCount / activeCount * 100 > threshold) && payload.force !== true) {
+      throw Object.assign(new Error(`Số bản ghi ngừng hoạt động vượt ${threshold}%; cần force=true sau khi kiểm tra`), { statusCode: 409, details: result });
+    }
+
     batchId = await insertBatch(connection, payload, result.summary, actor?.id);
     for (const change of result.changes) {
       if (change.action === 'UNCHANGED') {
