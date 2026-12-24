@@ -27,3 +27,10 @@ test('monthly loader selects authoritative event output snapshots, not worker li
   assert.match(source, /physical_ok_quantity,physical_ng_quantity,physical_total_output/);
   assert.match(source, /WHERE status='approved'/);
 });
+
+test('bulk hydration fetches event quantities for linked reports even in page mode', () => {
+  const source = service('bulkCompanyExcelDataService.js');
+  assert.match(source, /SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,physical_ok_quantity,physical_ng_quantity,physical_total_output/);
+  assert.match(source, /const eventMap = new Map\(eventRows/);
+  assert.match(source, /calculateGcPhysicalEventOutput\(machineLines, eventMap, physicalOutputContext\)/);
+});
