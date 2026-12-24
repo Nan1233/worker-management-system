@@ -82,3 +82,10 @@ Verified call chain (source only): `processExcelExportService.buildProcessWorkbo
 Source regression: `backend/tests/gc-web-v6-physical-event-source-contract.test.js` (authored, not executed).
 
 **Remaining P0**: demonstrate physical event completeness under page filters, approved-event validation and output/KH rounding in each physical consumer; check event-id-linked but missing snapshots fail closed; source review of the exact GC worker-credit formula in `calculateProductionMetrics` and shared event participation. Do not mark all Excel SOURCE_CLOSED yet.
+
+## GC worker credit and paged physical events — 2026-12-24
+
+- `desktop/electron/productionCalculationEngine.cjs.calculateProductionMetrics` explicitly routes GC MACHINE to `calculateGcMachineLineMetrics` and returns `physicalOutput:null, physicalCapacity:null`; the visible Workbook1 GC row is **worker credit**, not physical event output. Do not force `gcPhysicalEventOutput` into AC/AB/AD.
+- `backend/services/bulkCompanyExcelDataService.js` now includes `physical_counted_output` in linked approved event hydration, alongside OK/NG/total, for event snapshot completeness.
+- **Confirmed open issue (not fixed):** paged bulk mode sets `physicalMachineEvents=[]`, whereas unpaged mode loads all approved events in month/process. Thus a paged workbook's `_KTC_MACHINE_EVENTS` metadata may be empty even when linked worker report rows have events. This is a source-level gap in paged metadata completeness; do not mark paged export parity PASS or claim its physical audit sheet complete.
+- Regression source `backend/tests/gc-web-v6-physical-event-source-contract.test.js` updated, not executed. Scope remains SOURCE_ONLY.
