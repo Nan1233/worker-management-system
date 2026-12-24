@@ -1,4 +1,5 @@
 'use strict';
+const { invalidateDashboardCache } = require('./dashboardSummaryCache');
 
 // The caller supplies the pool so transaction ownership remains explicit.
 async function withApprovedReportTransaction(db, reportId, execute) {
@@ -10,6 +11,7 @@ async function withApprovedReportTransaction(db, reportId, execute) {
     const result = await execute(connection);
     commitAttempted = true;
     await connection.commit();
+    invalidateDashboardCache();
     return result;
   } catch (error) {
     if (commitAttempted) {
