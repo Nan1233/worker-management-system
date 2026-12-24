@@ -42,10 +42,14 @@ test('bulk linked-event hydration includes physical counted quantity independent
   assert.match(bulk, /gcPhysicalEventOutput = calculateGcPhysicalEventOutput\(machineLines, eventMap, physicalOutputContext\)/);
 });
 
-test('paged bulk export does not falsely claim complete physical event audit metadata', () => {
+
+test('paged bulk export includes each linked approved physical event only on its first eligible page', () => {
   const bulk = read('backend/services/bulkCompanyExcelDataService.js');
+  assert.match(bulk, /const pagePhysicalEvents = \[\]/);
+  assert.match(bulk, /physicalOutputContext\.seenEvents\.add\(id\)/);
+  assert.match(bulk, /!physicalOutputContext\.seenEvents\.has\(id\)/);
+  assert.match(bulk, /gcPhysicalEventOutput\.total_output !== null/);
+  assert.match(bulk, /pagePhysicalEvents\.push\(event\)/);
+  assert.match(bulk, /data\.physicalMachineEvents = page \? pagePhysicalEvents/);
   assert.match(bulk, /page \? Promise\.resolve\(\[\]\) : query\(/);
-  // A page contains approved worker rows, not the entire month's physical events.
-  // Full physical event metadata is only loaded for the unpaged export.
-  assert.match(bulk, /data\.physicalMachineEvents = physicalEventsByProcess\.get\(processKey\) \|\| \[\]/);
 });
