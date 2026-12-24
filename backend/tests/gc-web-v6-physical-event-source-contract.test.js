@@ -14,7 +14,7 @@ test('Web V6 gets fresh approved actor-scoped data via bulk loader, not old proc
   assert.match(adapter, /_buildCompanyData\(yearMonth, actor, \[code\]\)/);
   assert.match(controller, /loadBulkCompanyReports/);
   assert.match(bulk, /gcPhysicalEventOutput = calculateGcPhysicalEventOutput/);
-  assert.match(bulk, /physicalMachineEvents = physicalEventsByProcess/);
+  assert.match(bulk, /data\.physicalMachineEvents = page \? pagePhysicalEvents : \(physicalEventsByProcess\.get\(processKey\) \|\| \[\]\)/);
 });
 
 test('Web V6 preserves worker report visible columns and separate physical audit worksheet', () => {
