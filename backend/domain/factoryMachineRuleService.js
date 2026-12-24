@@ -82,9 +82,7 @@ const getProcessMachineRule = (processCode, machineCode, dbRow = null) => {
 
 const validateFactoryMachineRules = async ({
   processCode,
-  processId,
-  machineLines,
-  machineRows = null
+  machineLines
 }) => {
   const code = String(processCode || "").trim().toUpperCase();
   const lines = Array.isArray(machineLines)
@@ -93,7 +91,7 @@ const validateFactoryMachineRules = async ({
 
   if (!lines.length) return { valid: true, errors: {}, rules: [] };
 
-  const uniqueCodes = new Set(lines.map(line => String(line.machine_code).trim().toUpperCase()));
+  const uniqueCodes = new Set(lines.map(line => normalizeMachineCode(line.machine_code)));
   if (MULTI_MACHINE_PROCESS_CODES.has(code) && uniqueCodes.size > getMaxMachinesPerWorker(code)) {
     return { valid: false, errors: { machine_lines: `Một công nhân chỉ được chạy tối đa ${getMaxMachinesPerWorker(code)} máy trong công đoạn ${code}.` } };
   }
