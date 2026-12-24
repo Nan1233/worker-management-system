@@ -44,3 +44,29 @@ test('Desktop physical event metadata writes one row per physical event ID', () 
   ] });
   assert.equal(book.rows.length, 2);
 });
+
+test('Desktop refuses invalid and unapproved physical event ledger entries', () => {
+  for (const event of [
+    { id: 'bad', status: 'approved' },
+    { id: 1.5, status: 'approved' },
+    { id: 0, status: 'approved' },
+    { id: Number.MAX_SAFE_INTEGER + 1, status: 'approved' },
+    { id: 7, status: 'pending' },
+    { id: 7, status: null }
+  ]) {
+    assert.throws(() => metadata.addPhysicalMachineEventsMetadata(workbook(), {
+      physicalMachineEvents: [event]
+    }), /Invalid approved physical machine event/);
+  }
+});
+
+test('Desktop accepts duplicate approved event identity once and rejects bad later rows', () => {
+  const book = workbook();
+  metadata.addPhysicalMachineEventsMetadata(book, { physicalMachineEvents: [
+    { id: 7, status: 'approved' }, { id: '7', status: 'approved' }
+  ] });
+  assert.equal(book.rows.length, 2);
+  assert.throws(() => metadata.addPhysicalMachineEventsMetadata(workbook(), {
+    physicalMachineEvents: [{ id: 7, status: 'approved' }, { id: 8, status: 'pending' }]
+  }), /Invalid approved physical machine event/);
+});
