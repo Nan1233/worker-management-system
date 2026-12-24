@@ -119,3 +119,9 @@ Source regression: `backend/tests/gc-web-v6-physical-event-source-contract.test.
 - **Source subcriterion closed:** physical deduction audit metadata no longer accepts a deduction as valid when the corresponding gross machine time is NULL/blank/invalid. Previously a positive deduction could appear with no physical gross-hour basis. `machineEventDeductionSnapshot` now requires finite nonnegative gross hours and deduction <= gross; otherwise returns NULL deduction and `PHYSICAL_DEDUCTION_UNKNOWN`.
 - Regression authored in `backend/tests/gc-desktop-physical-event-metadata.test.js` for absent, malformed, negative and insufficient gross hours, plus a valid gross/deduction pair. **Not run.**
 - This is one additional **source-level physical deduction validation subcriterion**, not closure of GC/Excel or U08. Existing U08 top-level closed count remains unchanged until its acceptance matrix is satisfied.
+
+## Physical quantity domain validation — 2026-12-24
+
+- **New source-level subcriterion addressed:** `desktop/electron/monthlyWorkbookPhysicalEvents.cjs` now renders event physical OK, NG, counted output and total output only when they are nonnegative safe integers. Negative, fractional, unsafe or malformed values remain blank, not fabricated zero. Explicit zero is retained. Fractional valid machine hours and standards remain supported separately.
+- Regression authored in `backend/tests/gc-desktop-physical-event-metadata.test.js`; not executed. Prior subcriterion for gross-hour prerequisite remains addressed.
+- Progress accounting: +1 distinct GC/Excel source subcriterion addressed in this turn; **U08 top-level closure remains 2/12 historically confirmed**. Do not infer full GC/Excel SOURCE_CLOSED until its remaining acceptance conditions are met.
