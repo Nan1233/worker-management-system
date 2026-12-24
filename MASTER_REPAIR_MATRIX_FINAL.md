@@ -16,7 +16,8 @@ This matrix records recovered conversation criteria, not an independently authen
 | B05 | 19,20,25,29 | Closed against recovered criteria |
 | B05 | 26 | Closed against recovered database claim-fencing criterion; external side effects excluded from closure |
 | B06 | 21,27 | FIX21 source closed within local cache scope; FIX27 source closed against recovered client-cache criterion; distributed consistency not accepted |
-| B07 | 40,41,42,44,45,46,47 | Patched against provisional criteria; 606ae1d, 64a80bb; original specification unverified |
+| B07 | 40,41,44,45 | Source closed against recovered defect descriptions; 606ae1d, 1fdad70 |
+| B07 | 42,46,47 | Pending acceptance against recovered defect descriptions |
 | Blocked | 06,11,13,14,24,31,32,33,34,35,38,43 | Original contracts/traces pending |
 
 ## B05 evidence
@@ -27,7 +28,7 @@ This matrix records recovered conversation criteria, not an independently authen
 - FIX29: preserve differing workbook content; 9913eb5, a73831d. Residual concurrent file change window remains.
 
 ## Totals
-28/35 recorded source closures including 21 inherited; 35/35 patch coverage against provisional criteria. Seven pending acceptance; twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
+32/35 recorded source closures including 21 inherited; 35/35 patch coverage against provisional criteria. Three pending acceptance; twelve separately blocked fixes. No runtime test/build/SQL/migration/deploy/merge authorized. No MAIN/TEST writes.
 
 ## FIX27 source acceptance
 - productionRoutes GET / binds verifyToken, checkRole, REPORT_APPROVED_VIEW and managerApprovedReportsController.getApprovedReports.
@@ -44,3 +45,10 @@ This matrix records recovered conversation criteria, not an independently authen
 - Generation fencing prevents publication after local invalidation. Shared report list and approved transaction invalidation: 253910e.
 - Submission, review, deletion, rejection and Excel creation invalidate after commit: fe2bcfb.
 - Closure is limited to recovered local-cache criteria; cross-isolate consistency, concurrent assignment races and runtime behavior are not certified. Original specification not independently authenticated.
+
+## B07 scoped source acceptance
+- FIX40: daily rows use report_count > 0 rather than output sum.
+- FIX41: rejected statistics request sets loadError and renders alert instead of empty summary.
+- FIX44: unknown profile status displays unknown, not active.
+- FIX45: approved report count resets on filter request, failed totals are null, cancelled requests ignored; actual zero preserved.
+- Acceptance is source-only against recovered continuation defect descriptions, not independently authenticated detailed original contracts. Runtime not executed.
