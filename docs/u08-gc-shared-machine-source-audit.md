@@ -107,3 +107,9 @@ Source regression: `backend/tests/gc-web-v6-physical-event-source-contract.test.
 - Hardened `desktop/electron/monthlyWorkbookPhysicalEvents.cjs`: a physical event metadata row now requires a positive safe-integer event ID and approved status. Invalid/unapproved input throws instead of silently dropping a row or presenting unapproved physical data as approved. Repeated approved IDs are still written once.
 - Extended `backend/tests/gc-desktop-physical-event-metadata.test.js` with malformed ID, non-integer/unsafe ID, unapproved status, and dedup cases. Tests authored, **not run**.
 - This addresses input provenance at the XLSX audit boundary, not full parity of monthly physical ledger versus paged exports. U08 remains SOURCE_PARTIAL.
+
+## Closure checkpoint: physical ledger provenance contract — 2026-12-24
+
+**SOURCE_CLOSED (narrow subtask):** unpaged versus paged physical event provenance is now explicit end-to-end. Bulk export sets `physicalMachineEventsComplete` and `physicalMachineEventsScope`; the very-hidden Excel audit sheet includes a `physical_ledger_scope` column for each event. A paged linked-event subset is no longer indistinguishable from the complete monthly approved ledger. Static regression source added; not executed.
+
+**NOT CLOSED:** actual paged/full-month ledger equivalence, unlinked approved events in page mode, end-to-end runtime and Excel workbook validation. This closure is for the provenance **labeling contract only**, not all U08. No percent change is claimed for U08's 12 parent items.
