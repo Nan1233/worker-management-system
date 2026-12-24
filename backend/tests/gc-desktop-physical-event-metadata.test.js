@@ -70,3 +70,15 @@ test('Desktop accepts duplicate approved event identity once and rejects bad lat
     physicalMachineEvents: [{ id: 7, status: 'approved' }, { id: 8, status: 'pending' }]
   }), /Invalid approved physical machine event/);
 });
+
+test('physical audit metadata labels paged events and full monthly ledger distinctly', () => {
+  for (const scope of ['PAGE_LINKED_APPROVED_EVENTS', 'MONTH_APPROVED_EVENTS']) {
+    const book = workbook();
+    metadata.addPhysicalMachineEventsMetadata(book, {
+      physicalMachineEventsScope: scope,
+      physicalMachineEvents: [{ id: 7, status: 'approved' }]
+    });
+    const header = book.rows[0], values = book.rows[1];
+    assert.equal(values[header.indexOf('physical_ledger_scope')], scope);
+  }
+});
