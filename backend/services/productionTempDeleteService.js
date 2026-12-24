@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require("./dashboardSummaryCache");
 const { getConnection, beginTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const DeleteModel = require("../models/productionTempDeleteModel");
 const AuditService = require("../services/auditService");
@@ -36,6 +37,7 @@ async function deleteTempReport(id, userId, isAdmin, reason, meta = {}, expected
         if (Number(updated?.affectedRows) !== 1) throw deletionError(409, "TEMP_REPORT_VERSION_CONFLICT", "Báo cáo đã thay đổi. Vui lòng tải lại trước khi xóa");
         await AuditService.logActivity({ userId, action: "REPORT_DELETED", entityType: "temp_report", entityId: id, description: "Xóa mềm báo cáo tạm", metadata: { reason: cleanReason, previous_status: row.status, process_id: row.process_id, work_date: row.work_date }, req: { ip: meta.ipAddress, headers: { "user-agent": meta.userAgent } } }, connection);
         await commit(connection);
+        invalidateDashboardCache();
         return { id, status: "deleted" };
     } catch (error) {
         const result = await rollback(connection);

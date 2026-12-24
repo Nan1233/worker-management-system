@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require("./dashboardSummaryCache");
 const defaultReviewModel = require("../models/productionTempReviewModel");
 const AuditService = require("./auditService");
 const { getConnection, beginTransaction, commit, rollback, query: transactionQuery } = require("../models/productionTempModelShared");
@@ -241,6 +242,7 @@ async function linkMatchingApprovedMachineEvents(targets, model = ReviewModel, s
       }
       commitAttempted = true;
       await commit(connection);
+      invalidateDashboardCache();
     } catch (error) {
       if (commitAttempted) {
         discardConnection = true;
@@ -350,6 +352,7 @@ async function approveSelectedSerialized(targets, reviewerId, isAdmin) {
         });
         commitAttempted = true;
         await commit(connection);
+      invalidateDashboardCache();
         // Notification failures after COMMIT are not approval failures and
         // must never trigger a retry of an already committed transaction.
         for (const callback of postCommitCallbacks) {

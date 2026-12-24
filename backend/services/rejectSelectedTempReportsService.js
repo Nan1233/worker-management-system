@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require("./dashboardSummaryCache");
 const { toDateKey } = require("../utils/dateKey");
 const AuditService = require("./auditService");
 const { buildApprovalSelection, assertApprovalSelectionVersions } = require("../models/productionTempApprovalSelection");
@@ -65,6 +66,7 @@ async function rejectSelectedTempReports(ids, reviewerId, reason, isAdmin = fals
 
         if (activities.length) await AuditService.logActivities(activities, connection);
         await commit(connection);
+        invalidateDashboardCache();
         try { if (notifications.length) await AuditService.notifyBatch(notifications); } catch (e) { console.warn(`[KTC] Reject notification batch failed: ${e.message}`); }
         return { count: rejectedIds.length, rejected_ids: rejectedIds, skipped_ids: skippedIds, requested_ids: reportIds, initially_skipped_ids: initiallySkipped, reason: cleanReason };
     } catch (error) {

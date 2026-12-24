@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require("./dashboardSummaryCache");
 const {KEY:FINGERPRINT_KEY,fingerprint,assertFingerprint}=require("./submissionRequestFingerprint");
 const {parseExtraData}=require("../../shared/productionMetricPrimitives.cjs");
 const { prepareGcWorkerGroup, gcGroupMetadata, createWorkerGroup } = require('./gcSubmissionAccounting');
@@ -390,6 +391,7 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
                 await commit(parentConnection);
+                invalidateDashboardCache();
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
                 if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data, executor); if (existing) return idempotent(existing); }

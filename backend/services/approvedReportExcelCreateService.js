@@ -1,3 +1,4 @@
+const { invalidateDashboardCache } = require("./dashboardSummaryCache");
 const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 const db = require('../config/db');
@@ -140,7 +141,7 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
     const version=await createApprovedReportVersion({reportId:id,reason:`Tạo mới từ Excel: ${sourceMeta?.file||'Desktop'}`,userId},conn);
     const snapshot=await loadApprovedAggregateSnapshot({reportId:id,executor:conn});
     await AuditService.logActivity({userId,action:'REPORT_CREATED_FROM_EXCEL',entityType:'approved_report',entityId:id,description:`Tạo báo cáo chính thức #${id} từ Excel`,metadata:{source_file:sourceMeta?.file||null,source_sheet:sourceMeta?.sheet||null,source_row:sourceMeta?.row||null,process_code:processCode,worker_code:workerCode,version},req},conn);
-    await conn.commit(); return {report:snapshot,version};
+    await conn.commit(); invalidateDashboardCache(); return {report:snapshot,version};
   }catch(e){
     try { await conn.rollback(); }
     catch (rollbackError) {
