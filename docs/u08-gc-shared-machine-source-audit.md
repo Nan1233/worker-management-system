@@ -89,3 +89,9 @@ Source regression: `backend/tests/gc-web-v6-physical-event-source-contract.test.
 - `backend/services/bulkCompanyExcelDataService.js` now includes `physical_counted_output` in linked approved event hydration, alongside OK/NG/total, for event snapshot completeness.
 - **Confirmed open issue (not fixed):** paged bulk mode sets `physicalMachineEvents=[]`, whereas unpaged mode loads all approved events in month/process. Thus a paged workbook's `_KTC_MACHINE_EVENTS` metadata may be empty even when linked worker report rows have events. This is a source-level gap in paged metadata completeness; do not mark paged export parity PASS or claim its physical audit sheet complete.
 - Regression source `backend/tests/gc-web-v6-physical-event-source-contract.test.js` updated, not executed. Scope remains SOURCE_ONLY.
+
+## Paged physical audit sheet remediation — 2026-12-24
+
+- `backend/services/bulkCompanyExcelDataService.js` now assembles `pagePhysicalEvents` for paged exports from the approved linked-event map. Each event is emitted only on the first eligible report page by reusing the page-seeded `physicalOutputContext.seenEvents`. An invalid event batch contributes no partial physical audit entries. Unpaged mode retains the existing complete approved month/process event list.
+- Regression source `backend/tests/gc-web-v6-physical-event-source-contract.test.js` updated for first-page event ownership, cross-page dedup and explicit paged/unpaged separation. Not executed.
+- **Scope limitation:** paged physical audit sheets now include unique events **linked to eligible reports on that page**; unlinked approved physical events are not included in paged mode. This is not equivalent to a complete monthly physical-event ledger. Cross-page identity relies on the existing `pr.id <= afterId` prior-page query and must be verified against cursor/export semantics. Therefore paged/full-month physical metadata parity remains SOURCE_PARTIAL.
