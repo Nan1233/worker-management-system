@@ -1,8 +1,9 @@
 const db = require("../config/db");
 const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require("../services/gcMonthlyScoreSummary");
 const { loadGcMonthlyMachineAccounting, gcMonthlyWorkerProjection } = require("../services/gcMonthlyAccountingData");
+const { validProcessQuantity } = require("../../shared/productionMetricPrimitives.cjs");
 const { buildSx3MonthlySummaries } = require("../services/sx3MonthlySummary");
-const { summarizeSaved } = require("../../shared/xlbvSavedSummary.cjs");
+const { summarizeSaved, savedMapping } = require("../../shared/xlbvSavedSummary.cjs");
 const { buildMaiDoMonthlySummaries, buildInspectionMonthlySummaries, buildCommonProcessMonthlySummaries } = require("../services/maiDoMonthlySummary");
 const { dashboardSummaryCache: dashboardCache, invalidateDashboardCache } = require("../services/dashboardSummaryCache");
 
@@ -35,6 +36,26 @@ function getMachineQueryScope(user, alias, selectedProcessId) {
 }
 function nullableNumber(value) { if (value == null || String(value).trim() === "") return null; const n=Number(value); return Number.isFinite(n) ? n : null; }
 function mapNumber(value) { return Number(value || 0); }
+// Legacy SQL rollups cannot represent unknown XLBV/SX3 quantities.
+function maskUnknownQuantities(data, rows, isKnown) {
+  for (const row of rows) {
+    for (const [field, key] of [['tt_ok','ok'], ['tt_ng','ng']]) {
+      if (isKnown(row, field)) continue;
+      data['total_' + key] = null;
+      data.ng_rate = null;
+      for (const item of data.process_summary) {
+        if (Number(item.process_id) === Number(row.process_id)) item[key] = null;
+      }
+      for (const item of data.daily_summary) {
+        if (String(item.work_date).slice(0,10) === String(row.work_date).slice(0,10)) item[key] = null;
+      }
+      const shift = String(row.shift ?? '').trim() || 'Chưa xác định';
+      for (const item of data.shift_summary) {
+        if (item.shift === shift) item[key] = null;
+      }
+    }
+  }
+}
 exports.clearDashboardCache = invalidateDashboardCache;
 exports.getSummary = async (req, res, next) => {
   const from=String(req.query.from||""),to=String(req.query.to||""),selectedProcessId=req.query.process_id==null||req.query.process_id===""?null:Number(req.query.process_id); if(!isIsoDate(from)||!isIsoDate(to)||from>to)return res.status(400).json({success:false,message:"Khoảng thời gian không hợp lệ"}); if(selectedProcessId!==null&&(!Number.isSafeInteger(selectedProcessId)||selectedProcessId<=0))return res.status(400).json({success:false,message:"Công đoạn không hợp lệ"}); if(selectedProcessId!==null){const processScope=getAssignmentScope(req.user,"p.id");const [allowed]=await db.promise().query(`SELECT p.id FROM processes p WHERE p.id=? AND p.status='active' ${processScope.clause} LIMIT 1`,[selectedProcessId,...processScope.params]);if(!allowed.length)return res.status(404).json({success:false,message:"Công đoạn không tồn tại hoặc nằm ngoài phạm vi được phân công"});req.user.__dashboardProcessId=selectedProcessId;}
@@ -94,8 +115,9 @@ exports.getSummary = async (req, res, next) => {
     const payload={success:true,data:{from,to,pending_count:mapNumber(pendingRows[0]?.pending_count),approved_count:mapNumber(totals.approved_count),total_ok:totalOk,total_ng:totalNg,ng_rate:total>0?totalNg/total*100:0,processes,process_summary:processRows.map(r=>({process_id:Number(r.process_id),process_code:r.process_code,process_name:r.process_name,report_count:mapNumber(r.report_count),ok:mapNumber(r.ok),ng:mapNumber(r.ng)})),plan_summary:planRows.map(r=>({process_id:Number(r.process_id),planned_quantity:mapNumber(r.planned_quantity),planned_minutes:mapNumber(r.planned_minutes),plan_count:mapNumber(r.plan_count)})),shift_summary:shiftRows.map(r=>({shift:r.shift,report_count:mapNumber(r.report_count),ok:mapNumber(r.ok),ng:mapNumber(r.ng)})),daily_summary:dailyRows.map(r=>({work_date:r.work_date,report_count:mapNumber(r.report_count),ok:mapNumber(r.ok),ng:mapNumber(r.ng)})),product_summary:productRows.map(r=>({product_code:String(r.product_code||"").trim(),quantity:mapNumber(r.quantity),planned_quantity:mapNumber(r.planned_quantity),ok:mapNumber(r.ok),ng:mapNumber(r.ng),report_count:mapNumber(r.report_count)})),machine_performance:{machine_count:mapNumber(machineTotals?.machine_count),machine_line_count:mapNumber(machineTotals?.machine_line_count),total_machine_hours:nullableNumber(machineTotals?.total_machine_hours),gross_machine_hours:nullableNumber(machineTotals?.gross_machine_hours),physical_deduction_hours:nullableNumber(machineTotals?.physical_deduction_hours),net_machine_hours:nullableNumber(machineTotals?.total_machine_hours),maximum_output:mapNumber(machineTotals?.maximum_output),counted_output:mapNumber(machineTotals?.counted_output),total_ok:mapNumber(machineTotals?.machine_ok),total_ng:mapNumber(machineTotals?.machine_ng),efficiency_percent:mapNumber(machineTotals?.maximum_output)>0?mapNumber(machineTotals?.counted_output)/mapNumber(machineTotals?.maximum_output)*100:0},worker_performance:{worker_count:mapNumber(workerTotals?.worker_count),actual_worker_hours:nullableNumber(workerTotals?.actual_worker_hours),earned_standard_hours:mapNumber(workerTotals?.earned_standard_hours),efficiency_percent:workerTotals?.actual_worker_hours==null?null:mapNumber(workerTotals?.actual_worker_hours)>0?mapNumber(workerTotals?.earned_standard_hours)/mapNumber(workerTotals?.actual_worker_hours)*100:0},worker_summary:workerRows.map(r=>({worker_id:Number(r.worker_id),worker_code:r.worker_code,full_name:r.full_name,report_count:mapNumber(r.report_count),actual_output:mapNumber(r.actual_output),planned_output:mapNumber(r.planned_output),worker_hours:nullableNumber(r.worker_hours),completion_percent:mapNumber(r.planned_output)>0?mapNumber(r.actual_output)/mapNumber(r.planned_output)*100:0})),machine_summary:machineRows.map(r=>({machine_id:Number(r.machine_id),machine_code:r.machine_code,run_count:mapNumber(r.run_count),machine_hours:nullableNumber(r.machine_hours),maximum_output:mapNumber(r.maximum_output),counted_output:mapNumber(r.counted_output),ok:mapNumber(r.ok),ng:mapNumber(r.ng),efficiency_percent:mapNumber(r.maximum_output)>0?mapNumber(r.counted_output)/mapNumber(r.maximum_output)*100:0})),machine_plan_summary:machinePlanRows.map(r=>({machine_id:Number(r.machine_id),machine_code:String(r.machine_code||r.machine_id),planned_quantity:mapNumber(r.planned_quantity),planned_minutes:nullableNumber(r.planned_minutes),plan_count:mapNumber(r.plan_count)}))}};
     payload.data.physical_product_summary=physicalProductSummary;
     // SX3 score is unavailable, independently of its operational completion ratio.
-    const [sx3Rows] = await db.promise().query(`SELECT r.id,r.worker_id,w.worker_code,p.process_code,r.process_id,r.status,DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,r.actual_time,r.total_time,r.deduction_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id WHERE p.process_code='SX3' AND r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports child WHERE JSON_UNQUOTE(JSON_EXTRACT(child.extra_data,'$.split_from_report_id'))=CAST(r.id AS CHAR)) ${scope.clause}`,[from,to,...scope.params]);
+    const [sx3Rows] = await db.promise().query(`SELECT r.id,r.worker_id,w.worker_code,p.process_code,r.process_id,r.status,r.shift,DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,r.actual_time,r.total_time,r.deduction_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers w ON w.id=r.worker_id WHERE UPPER(TRIM(p.process_code))='SX3' AND r.work_date BETWEEN ? AND ? ${officialReportSql('r')} ${scope.clause}`,[from,to,...scope.params]);
     payload.data.sx3_monthly_summary=buildSx3MonthlySummaries(sx3Rows);
+    maskUnknownQuantities(payload.data, sx3Rows, (row, field) => validProcessQuantity(row[field], "SX3"));
     // Reuse approved monthly worker summaries sourced from the same scoped reports.
     // Keep SX3 and GC in their existing independent accounting services.
     const [monthlyWorkerRows] = await db.promise().query(`SELECT r.*,p.process_code,w.worker_code
@@ -168,6 +190,7 @@ exports.getSummary = async (req, res, next) => {
     // Reconcile SX3-only workers; leave mixed non-GC workers untouched until
     // every process in their scope has a canonical worker-month projection.
     const sx3ByWorker=new Map();
+    const sx3WorkerIds=new Set(sx3Rows.map(row=>Number(row.worker_id)));
     for(const row of payload.data.sx3_monthly_summary){
       const id=Number(row.worker_id);
       if(!sx3ByWorker.has(id))sx3ByWorker.set(id,[]);
@@ -176,9 +199,9 @@ exports.getSummary = async (req, res, next) => {
     for(const item of payload.data.worker_summary){
       if(item.gc_source)continue;
       const months=sx3ByWorker.get(Number(item.worker_id));
-      if(!months?.length)continue;
-      const count=months.reduce((n,row)=>n+Number(row.report_count||0),0);
-      if(count!==Number(item.report_count)) {
+      if(!sx3WorkerIds.has(Number(item.worker_id)))continue;
+      const count=(months||[]).reduce((n,row)=>n+Number(row.report_count||0),0);
+      if(!months?.length || count!==Number(item.report_count)) {
         // Mixed non-GC workers are not represented by SX3-only monthly rows.
         // Do not publish an unrelated legacy SQL target/output as an SX3 KPI.
         item.actual_output=null;
@@ -198,12 +221,16 @@ exports.getSummary = async (req, res, next) => {
     const selectedCode=String(processes.find(p=>Number(p.id)===selectedProcessId)?.process_code||"").trim().toUpperCase();
     // Use the same approved, scoped and split-parent-filtered rows as other dashboard KPIs.
     if(selectedCode==='XLBV'||selectedProcessId===null){
-      const [xlbvRows]=await db.promise().query(`SELECT r.id,r.worker_id,r.process_id,r.product_name,DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,r.actual_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng,r.extra_data FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE p.process_code='XLBV' AND r.status='approved' AND r.work_date BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id'))=CAST(r.id AS CHAR)) ${scope.clause}`,[from,to,...scope.params]);
+      const [xlbvRows]=await db.promise().query(`SELECT r.id,r.worker_id,r.process_id,r.product_name,r.shift,DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,r.actual_time,r.standard_output,r.training_percent_snapshot,r.actual_output,r.tt_ok,r.tt_ng,r.extra_data FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE UPPER(TRIM(p.process_code))='XLBV' AND r.work_date BETWEEN ? AND ? ${officialReportSql('r')} ${scope.clause}`,[from,to,...scope.params]);
       const groups=new Map();
       for(const row of Array.from(new Map(xlbvRows.map(r=>[String(r.id),r])).values())){const month=String(row.work_date instanceof Date?row.work_date.toISOString():row.work_date).slice(0,7);const key=String(row.worker_id)+':'+month;if(!groups.has(key))groups.set(key,{worker_id:Number(row.worker_id),month,rows:[]});groups.get(key).rows.push(row);}
       const unique=Array.from(new Map(xlbvRows.map(r=>[String(r.id),r])).values());
       payload.data.xlbv_summary=summarizeSaved(unique);
-      for(const item of payload.data.plan_summary){const rows=unique.filter(r=>Number(r.process_id)===item.process_id);if(!rows.length)continue;const m=summarizeSaved(rows);item.planned_quantity=m.E4;}
+      maskUnknownQuantities(payload.data, unique, (row, field) => {
+        const mapping = savedMapping(row);
+        return mapping != null && mapping[field === "tt_ok" ? "ok" : "ng"] !== null;
+      });
+      for(const item of payload.data.plan_summary){const rows=unique.filter(r=>Number(r.process_id)===item.process_id);if(!rows.length)continue;const m=summarizeSaved(rows);item.planned_quantity=m.E4;if(m.unresolvedCount){item.planned_minutes=null;item.plan_count=null;}}
       for(const item of payload.data.worker_summary){
         // XLBV workbook scoring applies only to a worker whose selected
         // report scope consists entirely of XLBV. Never overwrite canonical
