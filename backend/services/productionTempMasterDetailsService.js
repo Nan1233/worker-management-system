@@ -2,6 +2,9 @@ const { strictProcessQuantity } = require("../../shared/productionMetricPrimitiv
 const { query } = require("../models/productionTempModelShared");
 
 const resolveMasterDetails = async (processId, defects, deductions, executor) => {
+    if (Number(processId) === 8 && (Array.isArray(defects) ? defects : []).some(item => strictProcessQuantity(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0, "CAN") === null)) {
+        throw Object.assign(new Error("Chi tiết NG Cán không hợp lệ"), {status:422,code:"NG_DETAIL_QUANTITY_INVALID",isPublic:true});
+    }
     // Resolve worker-defined "other" names to real process-scoped type rows.
     await require("./customReportCategoryService").ensureCustomReportCategories({
         processId, defects, deductions,
