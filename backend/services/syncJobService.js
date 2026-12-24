@@ -46,11 +46,11 @@ const processReadyJobs = async (limit = 5) => {
             } else {
                 throw new Error(`Loại job không hỗ trợ: ${job.job_type}`);
             }
-            await SyncJob.markSuccess(job.id, output?.url || null);
-            result.push({ id: job.id, success: true });
+            const updated = await SyncJob.markSuccess(job.id, job.claimToken, output?.url || null);
+            result.push({ id: job.id, success: Boolean(updated.affectedRows), ...(updated.affectedRows ? {} : { staleClaim: true }) });
         } catch (error) {
-            await SyncJob.markFailed(job.id, job.attempts, error);
-            result.push({ id: job.id, success: false, error: error.message });
+            const updated = await SyncJob.markFailed(job.id, job.claimToken, job.attempts, error);
+            result.push({ id: job.id, success: false, error: error.message, ...(updated.affectedRows ? {} : { staleClaim: true }) });
         }
     }
     return result;
