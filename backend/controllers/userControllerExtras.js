@@ -411,7 +411,12 @@ exports.importUsersExcel = async (req, res) => {
     await connection.beginTransaction();
     // Lock parent identities before reading assignments and planning changes.
     await connection.query('SELECT id FROM users ORDER BY id FOR UPDATE');
-    const [processRows] = await connection.query("SELECT id,process_code,process_name FROM processes WHERE status='active'");
+    const [actors] = await connection.query('SELECT id,role,status FROM users WHERE id=? FOR UPDATE', [req.user.id]);
+    if (!actors.length || actors[0].status !== 'active' || actors[0].role !== req.user.role) {
+      await connection.rollback();
+      return res.status(403).json({success:false,code:'USER_IMPORT_SCOPE_CHANGED',message:'Tài khoản hoặc quyền nhập Excel đã thay đổi'});
+    }
+    const [processRows] = await connection.query("SELECT id,process_code,process_name FROM processes WHERE status='active' ORDER BY id FOR UPDATE");
     const parsed = parseImportRows(sheet, processRows, req.user);
     if (parsed.errors.length) { await connection.rollback(); return invalidRows(parsed.errors); }
     const [existing] = await connection.query('SELECT u.id,u.username,u.full_name,u.role,u.status,w.id worker_id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status worker_status FROM users u LEFT JOIN workers w ON w.user_id=u.id ORDER BY u.id FOR UPDATE');
