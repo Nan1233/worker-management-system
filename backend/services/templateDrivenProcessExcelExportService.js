@@ -209,7 +209,8 @@ async function buildTemplateDrivenProcessWorkbook(reports, yearMonth, options = 
   const contract = getProcessTemplateContract(processCode); const templatePath = await resolveTemplatePath(); const workbook = new ExcelJS.Workbook(); await workbook.xlsx.readFile(templatePath);
   const sheet = workbook.getWorksheet(contract.sheet); if (!sheet) throw Object.assign(new Error(`File mẫu thiếu sheet ${contract.sheet}`), { code: 'KTC_EXCEL_TEMPLATE_SHEET_MISSING', statusCode: 500 });
   await hydrateExportDetailFallbacks(reports);
-  await applyCurrentDbMasterData(reports);
+  // Approved historical standards must not be replaced by current master data.
+  if (!['K2','SX3','CVK'].includes(processCode)) await applyCurrentDbMasterData(reports);
   const exportRows = buildMachineExcelRows(reports);
   const capacity = contract.dataEndRow - contract.dataStartRow + 1;
   if (exportRows.length > capacity) throw Object.assign(new Error(`File mẫu ${contract.sheet} chỉ có ${capacity} dòng chi tiết; tháng ${yearMonth} cần ${exportRows.length} dòng máy-người từ ${reports.length} báo cáo`), { code: 'KTC_EXCEL_TEMPLATE_CAPACITY_EXCEEDED', statusCode: 422 });
