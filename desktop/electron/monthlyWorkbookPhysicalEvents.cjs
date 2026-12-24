@@ -40,8 +40,14 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
 
     const seen = new Set();
     for (const event of processData?.physicalMachineEvents || []) {
-      const id = Number(event.id || 0);
-      if (!id || seen.has(id)) continue;
+      const id = Number(event?.id);
+      // Never silently omit an invalid physical event or render an unapproved
+      // snapshot as if it were part of the approved machine ledger.
+      if (!Number.isSafeInteger(id) || id <= 0
+          || String(event?.status || '').trim().toLowerCase() !== 'approved') {
+        throw new Error('Invalid approved physical machine event in Excel metadata');
+      }
+      if (seen.has(id)) continue;
       seen.add(id);
       const deduction = machineEventDeductionSnapshot(event);
       sheet.addRow([
