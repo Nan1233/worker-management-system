@@ -89,7 +89,7 @@ exports.updateUser = async (req,res) => {
     if(found[0].role==='worker'&&Object.keys(workerPayload).length){const update=buildUpdateSet(workerPayload);await connection.query(`UPDATE workers SET ${update.sql} WHERE user_id=?`,[...update.values,id]);}
     if(processIdsProvided && found[0].role==='worker' && !found[0].worker_id) throw Object.assign(new Error('Tài khoản công nhân chưa có hồ sơ công nhân'),{status:400});
     if(processIdsProvided)await replaceProcessAssignments(connection,found[0].role,id,found[0].worker_id,effectiveProcessIds);
-    if(Object.prototype.hasOwnProperty.call(payload,'password')||payload.status==='inactive')await revokeAllUserFamilies(id,{executor:connection});
+    if(Object.prototype.hasOwnProperty.call(payload,'password') || (payload.status === 'inactive' && payload.status !== String(found[0].status || ''))) await revokeAllUserFamilies(id,{executor:connection});
     const statusChanged = 'status' in payload && payload.status !== String(found[0].status || '');
     const controlAudit = req._masterControlStatusAudit;
     if (statusChanged && controlAudit) {
@@ -105,12 +105,12 @@ exports.updateUser = async (req,res) => {
       await AuditService.logActivity({userId:req.user?.id,action:payload.status==='inactive'?'USER_LOCKED':'USER_UNLOCKED',entityType:'user',entityId:id,description:`${payload.status==='inactive'?'Khóa':'Mở khóa'} tài khoản #${id} (${found[0].role})`,metadata:{before:{status:found[0].status??null},after:{status:payload.status},target_role:found[0].role,reversible:true,actor_role:req.user?.role||null,request_id:req.requestId||null},req},connection);
     }
     if(updateTransaction) { await connection.commit(); updateTransaction = false; }
-    clearWorkerProfile(id);deleteCachedAuthUser(id);
+    if (statusChanged) { clearWorkerProfile(id); deleteCachedAuthUser(id); }
     return res.json({success:true,...(controlAudit ? { changed: statusChanged } : {}),message:payload.status==='inactive'?'Đã khóa tài khoản (có thể mở lại)':'Cập nhật người dùng thành công'});
   } catch(error){
     if(updateTransaction) { try { await connection.rollback(); } catch (_) {} }
     if(error?.code==='ER_DUP_ENTRY')return res.status(409).json({success:false,message:'Tên đăng nhập hoặc mã công nhân đã tồn tại'});
-    if(error?.status)return res.status(error.status).json({success:false,message:error.message});
+    if(error?.status)return res.status(error.status).json({success:false,...(error.code ? {code:error.code} : {}),message:error.message});
     console.error('UPDATE USER ERROR:',error);
     return res.status(500).json({success:false,message:`TiDB query failed: ${error?.message||'Không thể cập nhật người dùng'}`});
   } finally { connection.release(); }
