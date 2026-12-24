@@ -59,6 +59,7 @@ const claimReady = async (limit = 5) => {
                AND locked_at IS NULL
                AND attempts < max_attempts
                AND attempts=?
+               AND (payload_json IS NULL OR JSON_TYPE(payload_json) = 'OBJECT')
                AND (next_retry_at IS NULL OR next_retry_at <= NOW())`,
             [claimToken, row.id, row.attempts]
         );
