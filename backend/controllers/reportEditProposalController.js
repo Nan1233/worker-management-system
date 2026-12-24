@@ -4,6 +4,7 @@ const { getConnection, beginReadCommittedTransaction, query: transactionQuery, c
 const ProductionTemp = require("../models/productionTempModel");
 const controller = require("./productionTempController");
 const { invalidateManagerReportLists } = require("../services/managerReportListCache");
+const { logActivity } = require("../services/auditService");
 
 const validProposalData = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -81,6 +82,7 @@ exports.reviewProposal = async (req,res)=>{
             const updated = await transactionQuery(connection,
                 "UPDATE report_edit_proposals SET status='rejected', updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'", [id]);
             if (Number(updated.affectedRows) !== 1) throw Object.assign(new Error("Đề xuất đã được xử lý"), {status:409});
+            await logActivity({userId:req.user.id,action:"REPORT_EDIT_PROPOSAL_REJECT",entityType:"report_edit_proposal",entityId:id,description:"Từ chối đề xuất sửa báo cáo",metadata:{report_id:current.report_id,reject_reason:rejectReason},req},connection);
             await commitTransaction(connection);
             committed = true;
             try { invalidateManagerReportLists(); } catch (cacheError) { console.error("PROPOSAL REJECTION POST-COMMIT CACHE ERROR:",cacheError); }
