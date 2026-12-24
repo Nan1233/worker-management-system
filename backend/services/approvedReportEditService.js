@@ -122,6 +122,31 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       throw httpError(422, 'MACHINE_AGGREGATE_READ_ONLY', 'Báo cáo Máy chỉ cho phép sửa % học việc và ghi chú trong Excel; dữ liệu máy phải sửa từ màn hình báo cáo chi tiết.');
     }
 
+    if (isCvkReport) {
+      // Number(null), Number('') and Number(whitespace) are zero in JS.
+      // Reject missing/invalid attendance input before the shared normalizer
+      // can silently turn it into a valid-looking approved hour value.
+      for (const key of ['actual_time', 'total_time']) {
+        if (!Object.hasOwn(inputPatch, key)) continue;
+        const raw = inputPatch[key];
+        if (raw == null || typeof raw === 'boolean' ||
+            (typeof raw !== 'number' && typeof raw !== 'string') ||
+            (typeof raw === 'string' && !raw.trim()) ||
+            !Number.isFinite(Number(raw)) || Number(raw) < 0) {
+          throw httpError(422, 'INVALID_CVK_HOURS', 'Giờ làm CVK phải là số hợp lệ, không âm và không được để trống');
+        }
+      }
+      // A supplied total must agree with the actual hours and immutable deduction,
+      // including when only total_time is sent in a full-form patch.
+      if (Object.hasOwn(inputPatch, 'total_time')) {
+        const actual = Object.hasOwn(inputPatch, 'actual_time')
+          ? Number(inputPatch.actual_time) : Number(before.actual_time);
+        const expected = actual + Number(before.deduction_time);
+        if (!Number.isFinite(expected) || Math.abs(Number(inputPatch.total_time) - expected) > 0.02) {
+          throw httpError(422, 'CVK_TIME_MISMATCH', 'Tổng giờ CVK phải bằng giờ thực tế cộng giờ khấu trừ đã duyệt');
+        }
+      }
+    }
     const normalizedPatch = normalizeApprovedReportPatch(inputPatch, before, isMachineReport);
     if (isCvkReport) {
       // CVK attendance hours may change, but deductions and output remain immutable.
