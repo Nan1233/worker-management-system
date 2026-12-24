@@ -21,6 +21,8 @@ Integrated the minimum source and consumer changes:
 - The existing `product_summary` worker/report projection and separate event-grain `physical_product_summary` remain unchanged. No worker participation line is promoted into a physical event; no missing snapshot is imputed as zero; no calculation formula or business rule is changed.
 - Existing Excel writer/importer parity remains inherited and accepted at the source-contract boundary for all ten process codes. No byte-for-byte workbook comparison or runtime import was performed.
 
+Read-only source comparison was limited to the relevant Dashboard controller sections on MAIN, TEST, and the repository's machine-report / worker-line-event fix candidates. Those alternatives either retain COALESCE-to-zero and/or merge event and legacy rows without a source discriminator, or omit parts of the current Unified approved/scope-aware accounting. Unified was therefore retained as the best base; only the identified quantity-nullability and provenance gaps were patched. No other branch was changed.
+
 The Dashboard blocker recorded in the initial audit is resolved at the source contract boundary. This is not runtime verification.
 
 ### U08.11 — Regression and preservation of U01–U07
