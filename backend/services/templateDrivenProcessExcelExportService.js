@@ -217,7 +217,8 @@ async function buildTemplateDrivenProcessWorkbook(reports, yearMonth, options = 
   if (['GC','MAI','DO','XLBV','EP','CAN'].includes(processCode)) {
     await hydrateExportDetailFallbacks(reports);
     // Preserve the historical report snapshot; do not override standards with today's DB master data.
-    const exportRows = buildMachineExcelRows(reports);
+    const exportRows = ['MAI','DO','XLBV','K2','SX3','CVK'].includes(processCode)
+      ? reports : buildMachineExcelRows(reports);
     return buildSixProcessWorkbook(exportRows, yearMonth, { ...options, processCode });
   }
   const contract = getProcessTemplateContract(processCode); const templatePath = await resolveTemplatePath(); const workbook = new ExcelJS.Workbook(); await workbook.xlsx.readFile(templatePath);
@@ -225,7 +226,8 @@ async function buildTemplateDrivenProcessWorkbook(reports, yearMonth, options = 
   await hydrateExportDetailFallbacks(reports);
   // Approved historical standards must not be replaced by current master data.
   if (!['K2','SX3','CVK'].includes(processCode)) await applyCurrentDbMasterData(reports);
-  const exportRows = buildMachineExcelRows(reports);
+  const exportRows = ['MAI','DO','XLBV','K2','SX3','CVK'].includes(processCode)
+      ? reports : buildMachineExcelRows(reports);
   const capacity = contract.dataEndRow - contract.dataStartRow + 1;
   if (exportRows.length > capacity) throw Object.assign(new Error(`File mẫu ${contract.sheet} chỉ có ${capacity} dòng chi tiết; tháng ${yearMonth} cần ${exportRows.length} dòng máy-người từ ${reports.length} báo cáo`), { code: 'KTC_EXCEL_TEMPLATE_CAPACITY_EXCEEDED', statusCode: 422 });
   const mapping = processColumns(sheet, contract, processCode); clearDetailConstants(sheet, contract.dataStartRow, contract.dataEndRow);
