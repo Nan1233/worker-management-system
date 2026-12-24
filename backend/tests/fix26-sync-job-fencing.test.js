@@ -15,6 +15,7 @@ test('FIX26 stale claim cannot finalize a reclaimed job', async () => {
       if (/SELECT \*/.test(sql)) return cb(null, [{id: 7, attempts}]);
       if (/SET status='processing'/.test(sql)) {
         assert.match(sql, /AND attempts=\?/);
+        assert.match(sql, /payload_json IS NULL OR JSON_TYPE\(payload_json\) = 'OBJECT'/);
         assert.match(sql, /next_retry_at <= NOW\(\)/);
         token = params[0]; attempts++; status = 'processing';
         return cb(null, {affectedRows: 1});
