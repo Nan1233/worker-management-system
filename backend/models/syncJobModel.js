@@ -42,6 +42,7 @@ const claimReady = async (limit = 5) => {
            AND attempts < max_attempts
            AND (next_retry_at IS NULL OR next_retry_at <= NOW())
            AND locked_at IS NULL
+           AND (payload_json IS NULL OR JSON_TYPE(payload_json) = 'OBJECT')
          ORDER BY COALESCE(next_retry_at, created_at) ASC, id ASC
          LIMIT ?`,
         [safeLimit]
