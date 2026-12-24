@@ -19,7 +19,7 @@ const sumLineQuantity = (lines, field, data) => processCodeOf(data) === "CAN"
 // Mài: duplicate entries for the exact same physical machine + product are
 // one production report. Keep the source lines so splitMachineLinePayload can
 // preserve and batch all their NG/deduction details without losing quantities.
-const groupMaiMachineProductLines = (machineLines) => {
+const groupMaiMachineProductLines = (machineLines, data = {}) => {
     const groups = new Map();
     const additiveFields = [
         "machine_time_hours", "actual_time_hours", "deduction_time_hours",
@@ -45,7 +45,9 @@ const groupMaiMachineProductLines = (machineLines) => {
         }
         existing._source_machine_lines.push(line);
         for (const field of additiveFields) {
-            existing[field] = (Number(existing[field]) || 0) + (Number(line?.[field]) || 0);
+            existing[field] = processCodeOf(data) === "CAN" && ["ok_quantity", "ng_quantity", "counted_output"].includes(field)
+                ? sumLineQuantity([existing, line], field, data)
+                : (Number(existing[field]) || 0) + (Number(line?.[field]) || 0);
         }
         existing.defects = [
             ...(Array.isArray(existing.defects) ? existing.defects : []),
