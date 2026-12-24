@@ -99,23 +99,24 @@ function parseDefectsJson(value) {
     }
 }
 
-function normalizeMachineDefect(item) {
+function normalizeMachineDefect(item, processId) {
+    const can = Number(processId) === 8;
     return {
         id: item?.id ?? null,
         defect_type_id: Number(item?.defect_type_id ?? item?.defect_id ?? 0) || null,
         defect_code: String(item?.defect_code ?? "").trim(),
         defect_name: String(item?.defect_name ?? "").trim(),
-        quantity: Math.max(0, Math.trunc(Number(item?.quantity ?? item?.qty ?? 0) || 0)),
+        quantity: can ? (validProcessQuantity(item?.quantity ?? item?.qty ?? 0, "CAN") ? quantityUnits(item?.quantity ?? item?.qty ?? 0, "CAN") / 100 : null) : Math.max(0, Math.trunc(Number(item?.quantity ?? item?.qty ?? 0) || 0)),
     };
 }
 
-function getJsonMachineDefects(line) {
+function getJsonMachineDefects(line, processId) {
     return parseDefectsJson(line?.defects_json)
-        .map(normalizeMachineDefect)
+        .map((item) => normalizeMachineDefect(item, processId))
         .filter((item) => item.quantity > 0);
 }
 
-function mergeMachineDefects(lines, defects, eventDefects) {
+function mergeMachineDefects(lines, defects, eventDefects, processId) {
     const byLine = new Map();
     for (const defect of defects || []) {
         const key = Number(defect.machine_line_id);
@@ -133,15 +134,15 @@ function mergeMachineDefects(lines, defects, eventDefects) {
         const eventChildDefects = byEvent.get(Number(line.machine_event_id)) || [];
         return {
             ...line,
-            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : getJsonMachineDefects(line)),
+            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : getJsonMachineDefects(line, processId)),
         };
     });
 }
 
-function enrichMachineLines(lines) {
+function enrichMachineLines(lines, processId) {
     return (lines || []).map((line) => ({
         ...line,
-        defects: getJsonMachineDefects(line),
+        defects: getJsonMachineDefects(line, processId),
     }));
 }
 
@@ -211,7 +212,7 @@ async function attachPendingChildren(items) {
     return items.map((item) => {
         const defectsForReport = byDefect.get(Number(item.id)) || [];
         const deductionsForReport = byDeduction.get(Number(item.id)) || [];
-        const machinesForReport = enrichMachineLines(byMachine.get(Number(item.id)) || []);
+        const machinesForReport = enrichMachineLines(byMachine.get(Number(item.id)) || [], item.process_id);
         const ngFields = ngDetailFields(item, defectsForReport);
         return normalizeReportTimestamps({
             ...item,
@@ -261,7 +262,7 @@ module.exports = {
                 byReport.get(id).push(line);
             }
             enrichedItems = items.map((item) => {
-                const lines = enrichMachineLines(byReport.get(Number(item.id)) || []);
+                const lines = enrichMachineLines(byReport.get(Number(item.id)) || [], item.process_id);
                 return normalizeReportTimestamps({
                     ...item,
                     ...(lines.length ? deriveMachineKpiFields(item, lines) : {}),
@@ -307,7 +308,7 @@ module.exports = {
             // standard snapshots on production_temp_machine_lines. The parent
             // row can have standard_output=0 for multi-machine reports, so
             // enrich the detail response from those saved line snapshots.
-            const enrichedMachineLines = mergeMachineDefects(machineLines,[],[]);
+            const enrichedMachineLines = mergeMachineDefects(machineLines,[],[],rows[0].process_id);
             const kpiFields=deriveMachineKpiFields(rows[0],enrichedMachineLines);
             const enriched={...rows[0],...kpiFields,machine_lines:enrichedMachineLines};
             return normalizeReportTimestamps({...enriched,defects:mergeDefects(rows[0],defects,machineLines),worker_defects:workerDeclaredDefects(defects,rows[0]),deductions:normalizeDeductions(deductions),...ngFields});
@@ -322,7 +323,7 @@ module.exports = {
             query(db,`SELECT ml.* FROM production_report_machine_lines ml WHERE ml.report_id=? ORDER BY ml.id`,[id]).catch(e => { console.warn('APPROVED DETAIL MACHINE FALLBACK:',e?.message||e); return []; })
         ]);
         const ngFields = ngDetailFields(approved, (defects || []));
-        const enrichedMachineLines = mergeMachineDefects(machineLines,[],[]);
+        const enrichedMachineLines = mergeMachineDefects(machineLines,[],[],approved.process_id);
         const kpiFields = deriveMachineKpiFields(approved, enrichedMachineLines);
         return normalizeReportTimestamps({...approved,...(enrichedMachineLines.length ? kpiFields : {}),defects:mergeDefects(approved,defects,machineLines),worker_defects:workerDeclaredDefects(defects,approved),deductions:normalizeDeductions(deductions),machine_lines:enrichedMachineLines,...ngFields,report_type:'approved'});
     },
