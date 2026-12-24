@@ -28,6 +28,8 @@ async function validateProcessAssignment(connection, actor, processIds, required
 }
 
 async function replaceProcessAssignments(connection, role, userId, workerId, processIds) {
+  // Serialize replacement even when the target has no assignment rows yet.
+  await connection.query('SELECT id FROM users WHERE id=? FOR UPDATE', [userId]);
   if (role === 'worker') {
     await connection.query('DELETE FROM worker_processes WHERE worker_id=?', [workerId]);
     if (processIds.length) {
