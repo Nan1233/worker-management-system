@@ -10,6 +10,7 @@ const { savedMapping } = require('../../shared/xlbvSavedSummary.cjs');
 const { project } = require('../../shared/xlbvMappingCandidate.cjs');
 const { asNumber, calculateMaiDoTarget } = require('../../shared/productionMetricPrimitives.cjs');
 const { normalizeLabel } = require('./excelTemplateContractService');
+const { resolveReportExportTimes } = require('./commonProcessExportTimes');
 
 const SHEETS = Object.freeze({ GC: 'Gia công', MAI: 'Mài', DO: 'Đo', XLBV: 'XLBV', EP: 'Ép', CAN: 'Cán' });
 const COLUMNS = Object.freeze({
@@ -26,10 +27,11 @@ const num = (value) => { const n = Number(value); return Number.isFinite(n) ? n 
 const date = (value) => { if (!value) return null; const d = value instanceof Date ? value : new Date(value); return Number.isNaN(d.getTime()) ? null : d; };
 const key = (value) => normalizeLabel(value).replace(/^(?:gc|mai|do|xlbv|ep|can)\s*\d+\s*/, '').trim();
 const detailName = (item, kind) => item?.[kind + '_name'] || item?.name || item?.[kind + '_code'] || '';
-function fillDetails(row, header, report, startColumn, endColumn) {
+function fillDetails(row, header, report, startColumn, endColumn, protectedColumns = new Set()) {
   const defects = Array.isArray(report.defects) ? report.defects : [];
   const deductions = Array.isArray(report.deductions) ? report.deductions : [];
   for (let col = startColumn; col <= endColumn; col += 1) {
+    if (protectedColumns.has(col)) continue;
     const title = header.getCell(col).value;
     const label = key(typeof title === 'string' ? title : title?.text || '');
     if (!label || label.length < 2) continue;
@@ -81,7 +83,8 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
     let standard = num(report.standard_output), target = standard * net;
     let training = report.training_percent, rate = target > 0 ? output / target : 0;
     if (['MAI','DO'].includes(processCode)) {
-      gross = asNumber(report.total_time); net = asNumber(report.actual_time);
+      const times = resolveReportExportTimes({ ...report, process_code: processCode });
+      gross = times.totalHours; net = times.actualHours;
       output = asNumber(report.actual_output); ok = asNumber(report.tt_ok); ng = asNumber(report.tt_ng);
       standard = asNumber(report.standard_output);
       const saved = asNumber(report.training_percent_snapshot);
@@ -99,13 +102,16 @@ async function buildSixProcessWorkbook(reports, yearMonth, options = {}) {
     put('seq', seq); put('submitted', date(report.created_at || report.submitted_at));
     put('worker', report.worker_code); put('name', report.full_name || report.worker_name);
     put('training', training); put('machine', report.machine_no);
-    put('shift', report.shift); put('gross', gross); put('net', net); put('deducted', gross === null || net === null ? null : Math.max(0, gross - net));
+    put('shift', report.shift); put('gross', gross); put('net', net); put('deducted', ['MAI','DO'].includes(processCode) ? resolveReportExportTimes({ ...report, process_code: processCode }).deductionHours : gross === null || net === null ? null : Math.max(0, gross - net));
     put('product', report.product_code || report.product_name);
     put('standard', standard); put('output', output);
     put('rate', rate); put('date', date(report.work_date));
     put('perHour', net > 0 && output !== null ? output / net : ['MAI','DO','XLBV'].includes(processCode) ? null : 0);
     put('ok', ok); put('ng', ng); put('ngRate', output > 0 && ng !== null ? ng / output : ['MAI','DO','XLBV'].includes(processCode) ? null : 0);
-    fillDetails(row, header, report, 1, sheet.columnCount);
+    const protectedColumns = new Set(['MAI','DO','XLBV'].includes(processCode) ? Object.values(columns) : []);
+    if (processCode !== 'XLBV' || savedMapping(report)) {
+      fillDetails(row, header, report, 1, sheet.columnCount, protectedColumns);
+    }
     row.commit();
   }
   stripExternalLinks(workbook);
