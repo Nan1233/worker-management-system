@@ -1,5 +1,5 @@
-const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 'use strict';
+const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const {calculateMaiDoTarget,calculateMaiDoMonthlyScore,asNumber,validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 const {summarizeSaved,savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
 const {normalizeDateKey}=require('../../shared/excelDateKey.cjs');
@@ -33,6 +33,13 @@ function buildMonthlySummaries(rows,processes){
  }
  return [...groups.values()].map(({rows,...identity})=>{
   let score=calculateMaiDoMonthlyScore(rows);
+  // K2 saved output remains independent of missing hours or plan.
+  // Achievement and score still require complete numerator and denominator coverage.
+  if(identity.process_code==='K2'&&score.output===null){
+   const values=rows.map(row=>row.output);
+   const total=values.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0)?values.reduce((sum,v)=>sum+v,0):null;
+   score={...score,output:total!==null&&Number.isFinite(total)?total:null};
+  }
   const unresolvedXlbv=identity.process_code==='XLBV'&&rows.some(row=>!savedMapping(row.report));
   // Owner v1: only explicit saved direct mappings contribute to H4.
   if(identity.process_code==='XLBV'){
