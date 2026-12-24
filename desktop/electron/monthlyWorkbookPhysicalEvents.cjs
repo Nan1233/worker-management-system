@@ -35,7 +35,8 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
       'event_id','work_date','shift','machine_id','machine_code','product_code',
       'physical_ok','physical_ng','physical_counted_output','physical_total_output',
       'machine_time_hours','maximum_output','standard_output',
-      'status','machine_deduction_hours','machine_deductions_json','machine_deduction_status'
+      'status','machine_deduction_hours','machine_deductions_json','machine_deduction_status',
+      'physical_ledger_scope'
     ]);
 
     const seen = new Set();
@@ -57,7 +58,8 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
         physicalNumber(event.physical_counted_output), physicalNumber(event.physical_total_output),
         physicalNumber(event.machine_time_hours), physicalNumber(event.maximum_output),
         physicalNumber(event.standard_output),
-        asText(event.status), deduction.hours, deduction.detailsJson, deduction.status
+        asText(event.status), deduction.hours, deduction.detailsJson, deduction.status,
+        asText(processData?.physicalMachineEventsScope || 'UNSPECIFIED')
       ]);
     }
     return sheet;
