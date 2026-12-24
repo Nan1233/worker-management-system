@@ -68,8 +68,8 @@ const loadGcProductStandardsDirect = async (processId, processCode) => {
 
 exports.getProductStandards = async (req, res) => {
   try {
-    const processCode = String(req.query.process_code || '').trim().toUpperCase();
-    const processId = Number(req.query.process_id);
+    const processCode = '';
+    const processId = Number(req.resolvedProcessId);
 
     if (!processCode && (!Number.isInteger(processId) || processId <= 0)) {
       return res.status(400).json({ success: false, message: "process_code hoặc process_id không hợp lệ" });
@@ -111,7 +111,7 @@ exports.getProductStandards = async (req, res) => {
 
 exports.resolveProductStandard = async (req, res) => {
   try {
-    const processId = Number(req.query.process_id);
+    const processId = Number(req.resolvedProcessId);
     const machineCode = String(req.query.machine_code || '').trim();
     const productCode = String(req.query.product_code || '').trim();
     const workDate = String(req.query.work_date || '').trim();
