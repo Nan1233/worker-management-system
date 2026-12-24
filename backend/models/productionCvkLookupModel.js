@@ -30,6 +30,7 @@ async function findExistingCvkReport({ workerId, workDate, shift, workType }, qu
   const placeholders = aliases.map(() => '?').join(', ');
   const [tempRows] = await queryTuple(
     `SELECT id, status, work_date, shift, actual_time, deduction_time, total_time,
+            machine_no, product_name, created_at, updated_at,
             'temp' AS report_type
        FROM production_reports_temp
       WHERE worker_id=? AND process_id IN (30002, 60006) AND work_date=? AND UPPER(TRIM(shift))=?
@@ -42,6 +43,7 @@ async function findExistingCvkReport({ workerId, workDate, shift, workType }, qu
 
   const [approvedRows] = await queryTuple(
     `SELECT id, status, work_date, shift, actual_time, deduction_time, total_time,
+            machine_no, product_name, created_at, updated_at,
             'approved' AS report_type
        FROM production_reports
       WHERE worker_id=? AND process_id IN (30002, 60006) AND work_date=? AND UPPER(TRIM(shift))=?
