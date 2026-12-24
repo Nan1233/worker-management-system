@@ -35,3 +35,10 @@ Status: **SOURCE_OPEN (P0 quantity parity)**; previously closed narrow machine-h
 - Added `calculateGcPhysicalEventOutput` in `backend/services/machinePerformanceService.js` as a **separate physical-event projection**. It deduplicates approved event IDs with optional shared context, validates event-level physical OK/NG/TT, and fails closed for missing/invalid events. It does **not** modify worker credit or the existing report-level machinePerformance response.
 - Added source regression `backend/tests/gc-physical-event-output-identity.test.js` for duplicate lines, cross-report shared identity, missing/unapproved events, unsafe quantities and legacy unlinked lines.
 - **SOURCE_PARTIAL**: physical output projection is available but is not yet wired into Dashboard, Web/Desktop Excel or the physical KPI aggregation readers. No runtime tests were executed. Do not mark quantity parity SOURCE_CLOSED.
+
+## Integration checkpoint — 2026-12-24 (Excel backend)
+
+- `backend/services/processExcelExportService.js`: `gcPhysicalEventOutput` attached per approved GC MACHINE report with an export-wide `seenEvents` context. Physical event data is already loaded from `machine_production_events`.
+- `backend/services/monthlyExcelService.js`: event SQL now includes `status`, `physical_ok_quantity`, `physical_ng_quantity`, `physical_total_output`; the same event-unique projection is attached using a shared context.
+- `backend/services/machinePerformanceService.js`: null/blank physical event quantity snapshots fail closed instead of being interpreted as zero. Regression added in `backend/tests/gc-physical-event-output-identity.test.js`.
+- **SOURCE_OPEN**: physical projection is available on the two Backend Excel report objects, but downstream workbook template consumers, bulk Excel, Dashboard and Desktop must still be traced and wired as needed. Existing `machinePerformance` worker-participation semantics are deliberately unchanged.
