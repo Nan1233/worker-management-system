@@ -72,3 +72,13 @@ Static trace of `desktop/electron/originalProcessExcelTemplate.cjs`:
 - Physical event audit sheet is event-ID deduplicated and preserves unknown physical quantities as blank. It does not by itself change visible Workbook1 formulas.
 - Source hardening: `calculateGcPhysicalEventOutput` now rejects present malformed `machine_event_id` values rather than silently treating them as unlinked legacy lines; null/blank links retain legacy semantics. Regression source added, not executed.
 - **Acceptance still open:** identify the actual user-facing Web V6/desktop workbook consumer, verify worker participation rows vs physical totals for two linked reports, and compare formulas and rounding. No runtime execution.
+
+## Web V6 end-to-end source trace — 2026-12-24
+
+Verified call chain (source only): `processExcelExportService.buildProcessWorkbook` -> `templateDrivenProcessExcelExportService.buildV6ProcessWorkbook` -> `webV6ExcelExportAdapter.buildWebV6Workbook` -> `companyExcelDataController._buildCompanyData` -> `bulkCompanyExcelDataService.loadBulkCompanyReports` -> `desktop/electron/excelExportContractPatch.v6.cjs.buildWorkerSplit` -> `monthlyWorkbookLocal.buildProcessWorkbookLocal` -> `originalProcessExcelTemplate.renderOriginalProcessTemplate` + `monthlyWorkbookPhysicalEvents.addPhysicalMachineEventsMetadata`.
+
+**Result:** Web V6 does not use the legacy `loadProcessMonthReports` enrichment; it independently receives the bulk loader's event-unique `gcPhysicalEventOutput` and `physicalMachineEvents`. The **visible Workbook1 GC rows remain worker/report snapshots** from `reportSnapshot`, while the very-hidden `_KTC_MACHINE_EVENTS` sheet is deduplicated by event ID. This is intentional source separation, not identical numbers in two accounting dimensions. Web V6 already blocks combined multi-machine GC report rows that lack trustworthy per-machine quantities.
+
+Source regression: `backend/tests/gc-web-v6-physical-event-source-contract.test.js` (authored, not executed).
+
+**Remaining P0**: demonstrate physical event completeness under page filters, approved-event validation and output/KH rounding in each physical consumer; check event-id-linked but missing snapshots fail closed; source review of the exact GC worker-credit formula in `calculateProductionMetrics` and shared event participation. Do not mark all Excel SOURCE_CLOSED yet.
