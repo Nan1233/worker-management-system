@@ -101,3 +101,9 @@ Source regression: `backend/tests/gc-web-v6-physical-event-source-contract.test.
 - Corrected stale source assertion in `backend/tests/gc-web-v6-physical-event-source-contract.test.js`: bulk event assignment now branches between page-local linked events and unpaged full-month event ledger. Previous assertion only matched the old unpaged assignment and would reject the current intended source shape.
 - Reviewed `loadBulkCompanyReports` page guards: page mode is internal, requires a single selected process, an injected snapshot-bound query, nonnegative safe `afterId`, and limit 1–500. The public Web V6 adapter invokes `_buildCompanyData` **without** page options, so it follows the unpaged approved-event ledger. Do not conflate its full-month physical sheet with internal paged export behavior.
 - Remaining acceptance: cross-page cursor ownership and completeness of unlinked physical events in any future paged ledger use; source-only static tests have not been executed.
+
+## Excel physical event provenance validation — 2026-12-24
+
+- Hardened `desktop/electron/monthlyWorkbookPhysicalEvents.cjs`: a physical event metadata row now requires a positive safe-integer event ID and approved status. Invalid/unapproved input throws instead of silently dropping a row or presenting unapproved physical data as approved. Repeated approved IDs are still written once.
+- Extended `backend/tests/gc-desktop-physical-event-metadata.test.js` with malformed ID, non-integer/unsafe ID, unapproved status, and dedup cases. Tests authored, **not run**.
+- This addresses input provenance at the XLSX audit boundary, not full parity of monthly physical ledger versus paged exports. U08 remains SOURCE_PARTIAL.
