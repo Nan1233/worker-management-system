@@ -67,3 +67,19 @@ test('invalid second event does not consume valid first event identity', () => {
   assert.equal(retry.total_output, 100);
   assert.deepEqual([...context.seenEvents], [71]);
 });
+
+test('malformed present physical event IDs fail closed rather than masquerade as legacy unlinked', () => {
+  for (const badId of ['not-an-id', '0', -3, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const result = calculateGcPhysicalEventOutput([{ machine_event_id: badId }], new Map());
+    assert.equal(result.total_output, null, String(badId));
+    assert.equal(result.event_count, null, String(badId));
+  }
+});
+
+test('blank and null event links remain supported legacy unlinked participation', () => {
+  const result = calculateGcPhysicalEventOutput([
+    { machine_event_id: null }, { machine_event_id: '' }
+  ], new Map());
+  assert.equal(result.event_count, 0);
+  assert.equal(result.total_output, 0);
+});
