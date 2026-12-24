@@ -78,6 +78,12 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     };
   }
 
+  function assertCanQuantities(values) {
+    if (!values.every(value => validProcessQuantity(value, 'CAN'))) {
+      throw Object.assign(new Error('Snapshot sản lượng Cán không hợp lệ'), {status:422,code:'INVALID_CAN_APPROVAL_SNAPSHOT',isPublic:true});
+    }
+  }
+
   // Validate machine report snapshots before any approval copy occurs.
   function createMissingMachineSnapshotError(reportId) {
     const error = new Error(`Báo cáo máy #${reportId} không có dòng máy để xác minh định mức`);
@@ -92,6 +98,9 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     if (tempLinesCache) tempLinesCache.set(Number(item.id), tempLines);
     if (!tempLines.length) {
       throw createMissingMachineSnapshotError(item.id);
+    }
+    if (Number(item.process_id) === 8) {
+      for (const line of tempLines) assertCanQuantities([line.ok_quantity, line.ng_quantity, line.counted_output]);
     }
     const gc = require('./gcAccountingSnapshotService');
     if (gc.isGcMachine(item)) {
@@ -172,6 +181,7 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
         throw Object.assign(new Error('Snapshot Kiểm 2 không hợp lệ'),{status:422,code:'INVALID_K2_APPROVAL_SNAPSHOT',isPublic:true});
       }
     }
+    if (Number(item.process_id) === 8) assertCanQuantities([item.tt_ok, item.tt_ng, item.actual_output]);
     const isMachineReport = isMachineApprovalReport(item);
     if (!isMachineReport && isParentProcessNonProductWork(item)) {
       assertNonProductWorkSnapshot(item);
