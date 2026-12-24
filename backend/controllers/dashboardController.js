@@ -200,7 +200,16 @@ exports.getSummary = async (req, res, next) => {
         // report scope consists entirely of XLBV. Never overwrite canonical
         // mixed GC/non-GC output, plan or completion with an XLBV-only ratio.
         const rows=unique.filter(r=>Number(r.worker_id)===item.worker_id);
-        if(!rows.length||rows.length!==Number(item.report_count)||item.gc_source)continue;
+        if(!rows.length||item.gc_source)continue;
+        if(rows.length!==Number(item.report_count)){
+          // The legacy SQL aggregate is not a verified cross-process XLBV workbook result.
+          item.planned_output=null;
+          item.actual_output=null;
+          item.completion_percent=null;
+          item.score=null;
+          item.xlbv_source='MIXED_PROCESS_INCOMPLETE';
+          continue;
+        }
         const m=summarizeSaved(rows);
         item.planned_output=m.E4;
         item.actual_output=m.F4;

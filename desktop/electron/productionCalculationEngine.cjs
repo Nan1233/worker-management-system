@@ -113,7 +113,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   // the approved production_reports record.
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
-  const actualTime = explicitK2Shortage(report) !== null ? calculateActualTime(report,settings) : asNumber(report.actual_time);
+  let actualTime = explicitK2Shortage(report) !== null ? calculateActualTime(report,settings) : asNumber(report.actual_time);
   const commonHourly = ['CAN','EP'].includes(processCode);
   const ok = commonHourly ? strictProcessQuantity(report.tt_ok,processCode) : sx3?savedQuantity(report.tt_ok):asProcessQuantity(report.tt_ok,processCode);
   const ng = sx3?{allNg:savedQuantity(report.tt_ng),countedNg:savedQuantity(report.tt_ng)}:calculateNg(report);
@@ -177,6 +177,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     const net = (normalizeCode(report.operation_mode) === 'MACHINE' || hasMachinePerformance) && actualTime === 0 && workingTime !== null
       && deductionTime !== null && deductionTime >= 0 && workingTime >= deductionTime
       ? workingTime - deductionTime : actualTime;
+    actualTime = net;
     ({plannedOutput, achievement} = calculateMaiDoTarget({
       hours: net, hourlyStandard: standard, factor, output: adjustedOutput
     }));

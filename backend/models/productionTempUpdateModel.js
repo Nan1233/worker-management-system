@@ -152,7 +152,7 @@ module.exports = {
             if (hasDeductions) {
                 data.deduction_time = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
                 data.actual_time = Math.max(0, Number(Object.prototype.hasOwnProperty.call(data, "actual_time") ? data.actual_time : current.actual_time) || 0);
-                data.total_time = data.actual_time + data.deduction_time;
+                if (!explicitK2) data.total_time = data.actual_time + data.deduction_time;
             }
             // Machine reports: NG lives on the machine lines and the controller already set tt_ng to their
             // total. The parent defect list is only the worker-declared list and must not overwrite it
@@ -225,7 +225,10 @@ module.exports = {
                     });
                 }
             }
-            if (explicitK2 && !validateK2Hours({...current,...data}).valid) throw Object.assign(new Error('Giờ Kiểm 2 không hợp lệ'),{status:422,isPublic:true});
+            if (explicitK2) {
+                if (!validateK2Hours({...current,...data}).valid) throw Object.assign(new Error('Giờ Kiểm 2 không hợp lệ'),{status:422,isPublic:true});
+                if (!machineLinesOwnNg && !hasDefects && Object.prototype.hasOwnProperty.call(data, 'tt_ok')) data.actual_output = Number(data.tt_ok) + Number(current.tt_ng);
+            }
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
             let normalizedMachineLines = null;
