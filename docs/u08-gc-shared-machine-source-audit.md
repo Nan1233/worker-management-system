@@ -1,0 +1,31 @@
+# U08 — GC shared-machine source audit (SOURCE_ONLY)
+
+Scope: `release/ktc-unified`, HEAD baseline `e0ffd2424e13e1b45ac2c8b180800af109a0c862`. Source/caller inspection only; no runtime verification.
+
+## Physical machine vs worker credit
+
+| Reader | Source / observed guard | Source verdict |
+| --- | --- | --- |
+| Backend physical machine accounting | `backend/services/giaCongMachineAccounting.js`: `machine_event_id`, `seenEvents`, `seenDeductionKeys` supplied by aggregation context; missing linked event is classified; no worker parent deductions used for physical time. | SOURCE_PASS **only for event-hour/deduction identity in a shared aggregation**. Not a production-output guarantee. |
+| Monthly physical hours | `backend/services/gcMonthlyScoreSummary.js` `buildGcMachineMonthlySummaries`: month-scoped event/deduction sets; approved GC MACHINE report IDs deduplicated. | SOURCE_PASS **only for month-scoped physical hours/deductions**. |
+| Monthly worker score | `buildGcMonthlyScoreSummaries`: linked `machine_event_id` suppresses inferred worker output/plan when parent is zero; approved report IDs deduplicated. | SOURCE_PASS **for no inferred linked-event worker credit on zeroed parents**. Explicit worker credit and legacy unlinked cases require separate validation. |
+| Per-report performance | `backend/services/machinePerformanceService.js`: `calculateReportPerformance` de-duplicates event **hours within one report**; `total_ok`, `total_ng`, `physical_output`, `counted_output` still sum machine lines. | SOURCE_OPEN: not proven unique per physical event for quantities, within/across reports. |
+| Backend monthly Excel | `backend/services/monthlyExcelService.js`: invokes per-report performance and shared physical-hour accounting; physical-hour context shared across reports. | SOURCE_OPEN for physical production quantities and export consumers. |
+| Backend process Excel | `backend/services/processExcelExportService.js`: invokes per-report performance and shared physical-hour accounting; loads physical event quantity columns. | SOURCE_OPEN for quantity aggregation/export mapping. |
+| Bulk Excel | `backend/services/bulkCompanyExcelDataService.js`: loads physical events and carries accounting contexts; needs quantity and downstream workbook-consumer comparison. | SOURCE_OPEN for output parity. |
+| Dashboard and Desktop/Web V6 | Complete caller/writer trace not established by this audit. | SOURCE_OPEN; no claim of parity. |
+
+## P0 acceptance scenarios
+
+1. Two workers reference the **same** `machine_event_id`: physical event OK/NG/TT/KH counted once at machine scope; worker credit must not be inferred from physical output.
+2. Multiple machine lines in **one** report reference the same event: quantity and hours must not double-count.
+3. Multiple reports across one month reference the same event: uniqueness must survive report boundaries and export grouping.
+4. Linked event absent/invalid/unapproved: physical totals remain unknown or blocked; never silently become zero or valid unlinked totals.
+5. Legacy unlinked GC MACHINE: retain supported historical line source, do not fabricate event identity or worker allocation.
+6. Compare Backend physical event fields, Dashboard KH/TT/%TT, Monthly Score worker/physical views, Web V6 and Desktop Excel for the same event IDs; distinguish worker credit from machine output.
+
+## Resolution boundary
+
+Do **not** simply zero duplicate line OK/NG inside `calculateReportPerformance` without tracing its callers: per-report line quantities may be used as participation records. Introduce physical-event-scoped aggregation at the physical KPI reader and preserve worker-specific semantics. No business-rule change or source closure is justified until caller evidence and regression cases cover the above scenarios.
+
+Status: **SOURCE_OPEN (P0 quantity parity)**; previously closed narrow machine-hour and worker-credit slices remain closed. SOURCE_ONLY=TRUE; DO_NOT_RELEASE=TRUE.
