@@ -64,8 +64,12 @@ exports.updateUser = async (req,res) => {
     if(processIdsProvided && req.user?.role === 'admin_ops') {
       return res.status(403).json({success:false,code:'ROLE_SCOPE_FORBIDDEN',message:'Admin vận hành không được thay đổi phân công công đoạn của tài khoản hiện có'});
     }
-    if(processIdsProvided)await validateProcessAssignment(connection,req.user,processIds);
     await connection.beginTransaction(); updateTransaction = true;
+    const [locked] = await connection.query('SELECT u.id,u.role,u.status,w.id AS worker_id FROM users u LEFT JOIN workers w ON w.user_id=u.id WHERE u.id=? FOR UPDATE',[id]);
+    if (!locked.length || locked[0].role !== found[0].role || String(locked[0].worker_id) !== String(found[0].worker_id)) throw Object.assign(new Error('Người dùng đã thay đổi; vui lòng tải lại'),{status:409});
+    found[0] = locked[0];
+    if (!await canManageTarget(connection,req.user,found[0])) throw Object.assign(new Error('Bạn không có quyền sửa người dùng này'),{status:403});
+    if(processIdsProvided)await validateProcessAssignment(connection,req.user,processIds);
     let effectiveProcessIds = processIds;
     if(req.user?.role !== 'admin') {
       const actorIds = new Set(await getActorProcessIds(connection, req.user));
@@ -86,14 +90,13 @@ exports.updateUser = async (req,res) => {
     if(processIdsProvided && found[0].role==='worker' && !found[0].worker_id) throw Object.assign(new Error('Tài khoản công nhân chưa có hồ sơ công nhân'),{status:400});
     if(processIdsProvided)await replaceProcessAssignments(connection,found[0].role,id,found[0].worker_id,effectiveProcessIds);
     if(Object.prototype.hasOwnProperty.call(payload,'password')||payload.status==='inactive')await revokeAllUserFamilies(id,{executor:connection});
-    if(updateTransaction) { await connection.commit(); updateTransaction = false; }
-    clearWorkerProfile(id);deleteCachedAuthUser(id);
     // Semantic audit for reversible lock/unlock (the generic activity middleware only records "UPDATE").
     // Master Control writes its own CONTROL_USER_* record and sets _statusAuditHandled.
     if('status'in payload&&payload.status!==String(found[0].status||'')&&!req._statusAuditHandled){
-      try{await AuditService.logActivity({userId:req.user?.id,action:payload.status==='inactive'?'USER_LOCKED':'USER_UNLOCKED',entityType:'user',entityId:id,description:`${payload.status==='inactive'?'Khóa':'Mở khóa'} tài khoản #${id} (${found[0].role})`,metadata:{before:{status:found[0].status??null},after:{status:payload.status},target_role:found[0].role,reversible:true,actor_role:req.user?.role||null,request_id:req.requestId||null},req});}
-      catch(auditError){console.error('[KTC] USER_STATUS_AUDIT_FAILED',{requestId:req.requestId||null,message:auditError?.message});}
+      await AuditService.logActivity({userId:req.user?.id,action:payload.status==='inactive'?'USER_LOCKED':'USER_UNLOCKED',entityType:'user',entityId:id,description:`${payload.status==='inactive'?'Khóa':'Mở khóa'} tài khoản #${id} (${found[0].role})`,metadata:{before:{status:found[0].status??null},after:{status:payload.status},target_role:found[0].role,reversible:true,actor_role:req.user?.role||null,request_id:req.requestId||null},req},connection);
     }
+    if(updateTransaction) { await connection.commit(); updateTransaction = false; }
+    clearWorkerProfile(id);deleteCachedAuthUser(id);
     return res.json({success:true,message:payload.status==='inactive'?'Đã khóa tài khoản (có thể mở lại)':'Cập nhật người dùng thành công'});
   } catch(error){
     if(updateTransaction) { try { await connection.rollback(); } catch (_) {} }
