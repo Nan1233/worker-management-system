@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { getProcessMachinePolicy } = require('../domain/processMachinePolicy');
 const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
 const { createApprovedReportRestoreService } = require('./approvedReportRestoreService');
 const { withApprovedReportTransaction } = require('./approvedReportTransaction');
@@ -170,7 +171,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       defects: normalizedPatch.defects ?? before.defects,
       deductions: normalizedPatch.deductions ?? before.deductions
     };
-    const explicitK2 = Number(before.process_id) === 5 && shortageHours(payload.extra_data).present;
+    const explicitK2 = getProcessMachinePolicy(before.process_id).code === 'K2' && shortageHours(payload.extra_data).present;
     if (explicitK2 && isMachineReport && Object.hasOwn(normalizedPatch, 'extra_data') && shortageHours(before.extra_data).value !== shortageHours(payload.extra_data).value) {
       throw httpError(422, 'MACHINE_AGGREGATE_READ_ONLY', 'Giờ thiếu Kiểm 2 phải sửa từ màn hình báo cáo chi tiết.');
     }
@@ -203,7 +204,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         const gross = line.machine_time_hours == null ? NaN : Number(line.machine_time_hours);
         const deduction = line.deduction_time_hours == null ? NaN : Number(line.deduction_time_hours);
         const actual = gross - f.value;
-        const same = (value, expected) => value != null && value !== '' && Number.isFinite(Number(value)) && Math.abs(Number(value)-expected)<=.02;
+        const same = (value, expected) => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value)) && Math.abs(Number(value)-expected)<=.02;
         if (![gross,deduction,actual].every(n=>Number.isFinite(n)&&n>=0&&n<=12) ||
             actual<=0 || !same(payload.total_time,gross) ||
             !same(payload.actual_time,actual) || !same(payload.deduction_time,deduction)) {

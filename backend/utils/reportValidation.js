@@ -189,7 +189,7 @@ const validateProductionReport = (payload = {}, options = {}) => {
             errors.machine_lines = 'Kiểm 2 yêu cầu đúng một dòng máy';
         } else {
             const line = lines[0] || {};
-            const sameHours = (value, expected) => value !== null && value !== undefined && value !== '' &&
+            const sameHours = (value, expected) => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) &&
                 Number.isFinite(Number(value)) && Math.abs(Number(value) - expected) <= EPSILON;
             if (!sameHours(line.machine_time_hours, totalTime) ||
                 !sameHours(line.actual_time_hours, actualTime) ||

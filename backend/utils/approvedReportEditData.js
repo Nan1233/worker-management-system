@@ -1,4 +1,5 @@
 'use strict';
+const {getProcessMachinePolicy}=require('../domain/processMachinePolicy');
 const {shortageHours,FIELD}=require('../../shared/inspectionK2Workbook.cjs');
 const {parseExtraData}=require('../../shared/productionMetricPrimitives.cjs');
 
@@ -8,7 +9,7 @@ function normalizeApprovedReportPatch(inputPatch, before, isMachineReport) {
   delete normalizedPatch.standard_output;
   delete normalizedPatch.standard_version_id;
   delete normalizedPatch.machine_standard_id;
-  const k2=Number(before.process_id)===5;
+  const k2=getProcessMachinePolicy(before.process_id).code==='K2';
   if(k2){
     const old=shortageHours(before.extra_data);
     const incoming=Object.prototype.hasOwnProperty.call(inputPatch,'extra_data')?shortageHours(inputPatch.extra_data):{present:false,valid:true};
