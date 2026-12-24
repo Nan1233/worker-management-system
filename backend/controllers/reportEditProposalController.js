@@ -5,6 +5,8 @@ const ProductionTemp = require("../models/productionTempModel");
 const controller = require("./productionTempController");
 const { invalidateManagerReportLists } = require("../services/managerReportListCache");
 
+const validProposalData = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
 function parseProposalData(row) {
     if (typeof row.proposed_data === "string") { try { row.proposed_data = JSON.parse(row.proposed_data); } catch { row.proposed_data = {}; } }
 }
@@ -33,9 +35,9 @@ exports.listProposals = async (req, res) => {
 exports.createProposal = async (req,res)=>{
     try{
         const reportId=Number(req.body?.report_id), reason=String(req.body?.reason||"").trim(), proposedData=req.body?.proposed_data;
-        if(!Number.isInteger(reportId)||reportId<=0)return res.status(400).json({success:false,message:"ID báo cáo không hợp lệ"});
+        if(!Number.isSafeInteger(reportId)||reportId<=0)return res.status(400).json({success:false,message:"ID báo cáo không hợp lệ"});
         if(reason.length<2||reason.length>1000)return res.status(400).json({success:false,message:"Nội dung đề xuất sửa phải từ 2 đến 1000 ký tự"});
-        if(!proposedData||typeof proposedData!=="object")return res.status(400).json({success:false,message:"Thiếu nội dung thay đổi đề xuất"});
+        if(!validProposalData(proposedData))return res.status(400).json({success:false,message:"Thiếu nội dung thay đổi đề xuất"});
         const report=await ProductionTemp.getDetail(reportId); if(!report)return res.status(404).json({success:false,message:"Không tìm thấy báo cáo"});
         if(!(await assertProposalAccess(req,reportId)))return res.status(403).json({success:false,message:"Báo cáo ngoài phạm vi phụ trách"});
         const [result]=await db.promise().query(`INSERT INTO report_edit_proposals (report_id, proposer_user_id, proposer_role, reason, proposed_data, status) VALUES (?, ?, ?, ?, ?, 'pending')`,[reportId,Number(req.user.id),String(req.user.role||"").toLowerCase(),reason,JSON.stringify(proposedData)]);
@@ -44,7 +46,7 @@ exports.createProposal = async (req,res)=>{
 };
 
 exports.updateProposal = async (req,res)=>{
-    try{const id=Number(req.params.id),current=await proposalDetail(id);if(!current)return res.status(404).json({success:false,message:"Không tìm thấy đề xuất sửa"});if(!(await assertProposalAccess(req,current.report_id)))return res.status(403).json({success:false,message:"Đề xuất ngoài phạm vi phụ trách"});const reason=String(req.body?.reason??current.reason).trim(),proposedData=req.body?.proposed_data??current.proposed_data;if(reason.length<2||reason.length>1000)return res.status(400).json({success:false,message:"Nội dung đề xuất sửa phải từ 2 đến 1000 ký tự"});const [updated]=await db.promise().query(`UPDATE report_edit_proposals SET reason=?, proposed_data=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'`,[reason,JSON.stringify(proposedData||{}),id]);if(Number(updated.affectedRows)!==1)return res.status(409).json({success:false,code:'PROPOSAL_NOT_PENDING',message:'Đề xuất đã được xử lý, không thể chỉnh sửa'});return res.json({success:true,message:"Đã cập nhật đề xuất sửa",data:await proposalDetail(id)});}catch(error){return res.status(error.status||500).json({success:false,message:error.message||"Không thể cập nhật đề xuất sửa"});}
+    try{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({success:false,message:"ID đề xuất không hợp lệ"});const current=await proposalDetail(id);if(!current)return res.status(404).json({success:false,message:"Không tìm thấy đề xuất sửa"});if(!(await assertProposalAccess(req,current.report_id)))return res.status(403).json({success:false,message:"Đề xuất ngoài phạm vi phụ trách"});const reason=String(req.body?.reason??current.reason).trim(),proposedData=Object.prototype.hasOwnProperty.call(req.body||{},"proposed_data")?req.body.proposed_data:current.proposed_data;if(!validProposalData(proposedData))return res.status(400).json({success:false,message:"Thiếu nội dung thay đổi đề xuất"});if(reason.length<2||reason.length>1000)return res.status(400).json({success:false,message:"Nội dung đề xuất sửa phải từ 2 đến 1000 ký tự"});const [updated]=await db.promise().query(`UPDATE report_edit_proposals SET reason=?, proposed_data=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'`,[reason,JSON.stringify(proposedData||{}),id]);if(Number(updated.affectedRows)!==1)return res.status(409).json({success:false,code:'PROPOSAL_NOT_PENDING',message:'Đề xuất đã được xử lý, không thể chỉnh sửa'});return res.json({success:true,message:"Đã cập nhật đề xuất sửa",data:await proposalDetail(id)});}catch(error){return res.status(error.status||500).json({success:false,message:error.message||"Không thể cập nhật đề xuất sửa"});}
 };
 
 exports.reviewProposal = async (req,res)=>{
@@ -93,7 +95,7 @@ exports.reviewProposal = async (req,res)=>{
             try { proposed = JSON.parse(proposed); }
             catch { throw Object.assign(new Error("Dữ liệu đề xuất không hợp lệ"), {status:422}); }
         }
-        if (!proposed || typeof proposed !== "object" || Array.isArray(proposed)) {
+        if (!validProposalData(proposed)) {
             throw Object.assign(new Error("Dữ liệu đề xuất không hợp lệ"), {status:422});
         }
         let resultPayload = null;
@@ -181,4 +183,4 @@ exports.reviewProposal = async (req,res)=>{
 
 exports.deleteProposal = async (req,res)=>{try{const id=Number(req.params.id),current=await proposalDetail(id);if(!current)return res.status(404).json({success:false,message:"Không tìm thấy đề xuất sửa"});if(!(await assertProposalAccess(req,current.report_id)))return res.status(403).json({success:false,message:"Đề xuất ngoài phạm vi phụ trách"});const [deleted]=await db.promise().query(`DELETE FROM report_edit_proposals WHERE id=? AND status='pending'`,[id]);if(Number(deleted.affectedRows)!==1)return res.status(409).json({success:false,code:'PROPOSAL_NOT_PENDING',message:'Chỉ có thể xóa đề xuất đang chờ xử lý'});return res.json({success:true,message:"Đã xóa đề xuất sửa"});}catch(error){return res.status(error.status||500).json({success:false,message:error.message||"Không thể xóa đề xuất sửa"});}};
 
-exports.requestEdit = async(req,res)=>{try{const reportId=Number(req.params.id),reason=String(req.body?.reason||"").trim(),proposedData=req.body?.proposed_data||req.body?.payload||null;if(!Number.isInteger(reportId)||reportId<=0)return res.status(400).json({success:false,message:"ID báo cáo không hợp lệ"});const report=await ProductionTemp.getDetail(reportId);if(!report)return res.status(404).json({success:false,message:"Không tìm thấy báo cáo"});if(!(await assertProposalAccess(req,reportId)))return res.status(403).json({success:false,message:"Báo cáo ngoài phạm vi phụ trách"});const [r]=await db.promise().query(`INSERT INTO report_edit_proposals (report_id,proposer_user_id,proposer_role,reason,proposed_data,status) VALUES(?,?,?,?,?,'pending')`,[reportId,Number(req.user.id),String(req.user.role||"").toLowerCase(),reason||"Tổ trưởng đề xuất sửa báo cáo",JSON.stringify(proposedData||report)]);return res.status(201).json({success:true,message:"Đã tạo đề xuất sửa, báo cáo chưa bị thay đổi",data:await proposalDetail(Number(r.insertId))});}catch(error){return res.status(error.status||500).json({success:false,message:error.message||"Không thể tạo đề xuất sửa"});}};
+exports.requestEdit = async(req,res)=>{try{const reportId=Number(req.params.id),reason=String(req.body?.reason||"").trim(),proposedData=req.body?.proposed_data??req.body?.payload??null;if(reason&&(reason.length<2||reason.length>1000))return res.status(400).json({success:false,message:"Nội dung đề xuất sửa phải từ 2 đến 1000 ký tự"});if(proposedData!==null&&!validProposalData(proposedData))return res.status(400).json({success:false,message:"Thiếu nội dung thay đổi đề xuất"});if(!Number.isSafeInteger(reportId)||reportId<=0)return res.status(400).json({success:false,message:"ID báo cáo không hợp lệ"});const report=await ProductionTemp.getDetail(reportId);if(!report)return res.status(404).json({success:false,message:"Không tìm thấy báo cáo"});if(!(await assertProposalAccess(req,reportId)))return res.status(403).json({success:false,message:"Báo cáo ngoài phạm vi phụ trách"});const [r]=await db.promise().query(`INSERT INTO report_edit_proposals (report_id,proposer_user_id,proposer_role,reason,proposed_data,status) VALUES(?,?,?,?,?,'pending')`,[reportId,Number(req.user.id),String(req.user.role||"").toLowerCase(),reason||"Tổ trưởng đề xuất sửa báo cáo",JSON.stringify(proposedData||report)]);return res.status(201).json({success:true,message:"Đã tạo đề xuất sửa, báo cáo chưa bị thay đổi",data:await proposalDetail(Number(r.insertId))});}catch(error){return res.status(error.status||500).json({success:false,message:error.message||"Không thể tạo đề xuất sửa"});}};
