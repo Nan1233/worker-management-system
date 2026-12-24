@@ -196,6 +196,16 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
+    // New K2 submissions require explicit shortage hours; legacy reads/edits remain unchanged.
+    if (authoritativeCode === "K2") {
+        const { shortageHours } = require("../../shared/inspectionK2Workbook.cjs");
+        const f = shortageHours(data.extra_data);
+        if (!f.present || !f.valid) {
+            throw Object.assign(new Error("Thiếu hoặc sai thời gian thiếu sản lượng Kiểm 2 (F)"), {
+                status: 422, code: "K2_SHORTAGE_HOURS_REQUIRED", isPublic: true
+            });
+        }
+    }
     if (authoritativeCode === "CVK") {
         data.process_id = legacyAliasMissing ? 30002 : Number(data.process_id);
         await enforceDailyWorkerHours(data, executor);
