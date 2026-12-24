@@ -39,6 +39,7 @@ function explicitK2Shortage(report) {
 // Export and snapshot consumers may supply only the numeric process ID.
 function resolveHourlyProcessCode(report) {
   const code = normalizeCode(report.process_code);
+  if (code) return code;
   return [8,60002].includes(Number(report.process_id)) ? 'CAN' : [7,60003].includes(Number(report.process_id)) ? 'EP' : Number(report.process_id) === 5 ? 'K2' : Number(report.process_id) === 4 ? 'K1' : code;
 }
 
@@ -122,7 +123,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
   const resolved = resolveSettings(settings);
   const processCode = resolveHourlyProcessCode(report);
-  const sx3=normalizeCode(report.process_code)==='SX3'||Number(report.process_id)===9;
+  const sx3=normalizeCode(report.process_code)==='SX3'||(!normalizeCode(report.process_code)&&[9,60005].includes(Number(report.process_id)));
   const savedQuantity=value=>{
     if (!['number','string'].includes(typeof value)||!/^\d+(?:\.0+)?$/.test(String(value).trim())) return null;
     const n=Number(value);return Number.isSafeInteger(n)?n:null;
