@@ -104,3 +104,21 @@ test('valid physical gross hours and deduction remain authoritative', () => {
   assert.equal(row[header.indexOf('machine_deduction_hours')], 1);
   assert.equal(row[header.indexOf('machine_deduction_status')], 'TOTAL_ONLY_NO_BREAKDOWN');
 });
+
+test('physical audit quantities reject negative, fractional and unsafe values without inventing zero', () => {
+  for (const invalid of [-1, '1.5', Number.MAX_SAFE_INTEGER + 1, 'NaN']) {
+    const book = workbook();
+    metadata.addPhysicalMachineEventsMetadata(book, { physicalMachineEvents: [{
+      id: 19, status: 'approved', physical_ok_quantity: invalid,
+      physical_ng_quantity: 0, physical_counted_output: invalid,
+      physical_total_output: invalid, machine_time_hours: 1.5, standard_output: 0.5
+    }] });
+    const header = book.rows[0], row = book.rows[1];
+    for (const field of ['physical_ok', 'physical_counted_output', 'physical_total_output']) {
+      assert.equal(row[header.indexOf(field)], null, String(invalid) + ':' + field);
+    }
+    assert.equal(row[header.indexOf('physical_ng')], 0);
+    assert.equal(row[header.indexOf('machine_time_hours')], 1.5);
+    assert.equal(row[header.indexOf('standard_output')], 0.5);
+  }
+});
