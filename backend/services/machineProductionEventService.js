@@ -274,6 +274,8 @@ function explicitPhysicalDeduction(data) {
 }
 async function createEvent({ actor, data, req = null }) {
   const connection = await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try {
     await connection.beginTransaction();
     const workDate = isoDate(data.work_date);
@@ -307,8 +309,9 @@ async function createEvent({ actor, data, req = null }) {
              (requested!==null && Number(existing.physical_deduction_hours)!==Number(requested)))
             throw eventError(409,'MACHINE_EVENT_VERSION_CONFLICT','Khấu trừ event đã tồn tại; hãy sửa qua phiên bản event');
         }
-        await connection.commit();
-        return getEvent(eventId, actor);
+        commitAttempted = true;
+    await connection.commit();
+        return readCommittedEvent(eventId, actor);
       }
     } else {
       await assertUniquePhysicalEvent(connection, { processId: ctx.process.id, machineId: ctx.machine.id, productCode: ctx.resolved.productCode, workDate, shift });
@@ -341,11 +344,27 @@ async function createEvent({ actor, data, req = null }) {
     }
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_CREATED',entityType:'machine_production_event',entityId:event.id,
       description:`Tạo production event máy ${event.machine_code} / ${event.product_code}`,metadata:{physical_counted_output:calc.physicalCountedOutput,...(Number(ctx.process.id)===1?{physical_deduction_hours:physicalDeduction}:{}),participant_count:new Set(participants.map((r)=>Number(r.worker_id))).size},req }, connection);
+    commitAttempted = true;
     await connection.commit();
-    invalidateDashboardCache();
-    return getEvent(event.id, actor);
-  } catch (error) { await rollbackEventTransaction(connection, error); throw error; }
-  finally { connection.release(); }
+    try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }
+    return readCommittedEvent(event.id, actor);
+  } catch (error) { if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error; }
+  finally { if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release(); }
 }
 
 function assertExpectedEventVersion(event, expectedUpdatedAt) {
@@ -370,6 +389,8 @@ function assertExpectedEventVersion(event, expectedUpdatedAt) {
 
 async function updateEvent({ id, actor, patch, req = null }) {
   const connection=await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try {
     await connection.beginTransaction();
     const before = await loadEvent(connection, id, {lock:true});
@@ -408,22 +429,58 @@ async function updateEvent({ id, actor, patch, req = null }) {
       for(const d of defects) await connection.query(`INSERT INTO machine_production_event_defects(machine_event_id,defect_type_id,defect_code,defect_name,quantity,responsible_worker_id) VALUES(?,?,?,?,?,?)`,[before.id,d.defect_type_id,d.defect_code,d.defect_name,d.quantity,d.responsible_worker_id]);
     }
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_UPDATED',entityType:'machine_production_event',entityId:before.id,description:`Cập nhật production event #${before.id}`,metadata:{physical_counted_output:calc.physicalCountedOutput,...(Number(ctx.process.id)===1?{reason:typeof patch.reason==='string'?patch.reason.trim().slice(0,500):null,previous_physical_deduction_hours:before.physical_deduction_hours??null,physical_deduction_hours:physicalDeduction}:{})},req},connection);
+    commitAttempted = true;
     await connection.commit();
-    invalidateDashboardCache();
-    return getEvent(before.id,actor);
-  }catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
+    try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }
+    return readCommittedEvent(before.id,actor);
+  }catch(error){if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error;}finally{if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release();}
 }
 
 async function linkParticipants({ id, actor, tempMachineLineIds, req = null }) {
   const connection=await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try{await connection.beginTransaction();const event=await loadEvent(connection,id,{lock:true});await assertActorProcessScope(connection,actor,event.process_id);await linkTempLines(connection,event,tempMachineLineIds);
     await assertEventDefectWorkers(connection,event.id);
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_PARTICIPANTS_LINKED',entityType:'machine_production_event',entityId:event.id,description:`Liên kết participant cho event #${event.id}`,metadata:{temp_machine_line_ids:tempMachineLineIds},req},connection);
-    await connection.commit();invalidateDashboardCache();return getEvent(event.id,actor);}catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
+    commitAttempted = true;
+    await connection.commit();try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }return readCommittedEvent(event.id,actor);}catch(error){if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error;}finally{if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release();}
 }
 
 async function approveEvent({ id, actor, req = null }) {
   const connection=await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try{await connection.beginTransaction();const event=await loadEvent(connection,id,{lock:true});await assertActorProcessScope(connection,actor,event.process_id);
     // FOR UPDATE serializes approvals of the same physical event. A second
     // approval must not write another transition or audit an additional run.
@@ -441,7 +498,34 @@ async function approveEvent({ id, actor, req = null }) {
       throw eventError(409, 'MACHINE_EVENT_ALREADY_REVIEWED', 'Production event đã được duyệt đồng thời');
     }
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_APPROVED',entityType:'machine_production_event',entityId:event.id,description:`Duyệt production event #${event.id}`,metadata:{participant_count:participantInfo.workerIds.length},req},connection);
-    await connection.commit();invalidateDashboardCache();return getEvent(event.id,actor);}catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
+    commitAttempted = true;
+    await connection.commit();try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }return readCommittedEvent(event.id,actor);}catch(error){if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error;}finally{if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release();}
+}
+
+// Readback is deliberately outside the transaction error path (returned promise).
+async function readCommittedEvent(id, actor) {
+  try {
+    return await getEvent(id, actor);
+  } catch (error) {
+    const conflict = eventError(409, 'MACHINE_EVENT_COMMITTED_READ_FAILED', 'Event đã COMMIT nhưng chưa tải lại được; hãy tải lại dữ liệu, không gửi lại thao tác.', { event_id: id, committed: true });
+    conflict.cause = error;
+    throw conflict;
+  }
 }
 
 async function getEvent(id, actor) {
