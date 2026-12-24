@@ -7,7 +7,10 @@ const { revokeAllUserFamilies } = require('../services/refreshSessionService');
 const { assertUserManagementScope } = require('../services/processAuthorizationService');
 const AuditService = require('../services/auditService');
 
-const normalizeStatus = (value) => value === 'inactive' ? 'inactive' : 'active';
+const normalizeStatus = (value) => {
+  if (!['active', 'inactive'].includes(value)) throw Object.assign(new Error('Trạng thái tài khoản không hợp lệ'), {status:400});
+  return value;
+};
 const normalizeProcessIds = (value) => [...new Set((Array.isArray(value) ? value : []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
 const buildUpdateSet = (payload) => { const entries = Object.entries(payload || {}); if (!entries.length) return null; return { sql: entries.map(([field]) => `\`${field.replace(/`/g,'``')}\`=?`).join(','), values: entries.map(([,value]) => value) }; };
 
