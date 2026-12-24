@@ -6,9 +6,6 @@ const db =
 
 const { assertUserManagementScope } = require("../services/processAuthorizationService");
 
-const { getOrLoadWorkerProfile } =
-    require("../utils/workerProfileCache");
-
 const { createWorkerProfileLoader, createDatabaseQuery } =
     require("../services/currentWorkerProfileService");
 
