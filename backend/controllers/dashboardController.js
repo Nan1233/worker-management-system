@@ -178,7 +178,16 @@ exports.getSummary = async (req, res, next) => {
       const months=sx3ByWorker.get(Number(item.worker_id));
       if(!months?.length)continue;
       const count=months.reduce((n,row)=>n+Number(row.report_count||0),0);
-      if(count!==Number(item.report_count))continue;
+      if(count!==Number(item.report_count)) {
+        // Mixed non-GC workers are not represented by SX3-only monthly rows.
+        // Do not publish an unrelated legacy SQL target/output as an SX3 KPI.
+        item.actual_output=null;
+        item.planned_output=null;
+        item.completion_percent=null;
+        item.score=null;
+        item.sx3_source='MIXED_PROCESS_INCOMPLETE';
+        continue;
+      }
       item.actual_output=sumGc(months,'actual_output');
       item.planned_output=sumGc(months,'planned_output');
       item.completion_percent=item.actual_output===null||!(item.planned_output>0)

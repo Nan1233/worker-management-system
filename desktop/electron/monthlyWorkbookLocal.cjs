@@ -1239,8 +1239,10 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       const approvedDeduction = asNumber(report.calculationSnapshot?.deductionTime
         ?? calculateProductionMetrics(report, itemSettings).deductionTime) || 0;
       const deductionDiff = approvedDeduction - detailDeduction;
-      const ngDiff = (item.ng || 0) - detailNg;
-      const ok = Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
+      // Unknown approved NG must not reconcile as zero even when details sum to zero.
+      const approvedNg = item.ng == null || !Number.isFinite(item.ng) ? null : item.ng;
+      const ngDiff = approvedNg === null ? null : approvedNg - detailNg;
+      const ok = ngDiff !== null && Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
       const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,item.ng,detailNg,ngDiff,ok?'OK':'LỆCH'];
       values.forEach((value, index) => {
         const cell = sheet.getCell(rowNumber, index + 1);

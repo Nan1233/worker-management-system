@@ -90,6 +90,32 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     if (Object.prototype.hasOwnProperty.call(inputPatch, 'process_id') && Number(inputPatch.process_id) !== Number(before.process_id)) {
       throw httpError(422, 'PROCESS_CHANGE_NOT_SUPPORTED', 'Không hỗ trợ chuyển báo cáo đã duyệt sang công đoạn khác');
     }
+    // CVK is non-product work (30002, historical 60006). Approved edits
+    // cannot reclassify a saved work type or turn attendance into product output.
+    const isCvkReport = String(xlbvProcessRows[0]?.process_code || '').trim().toUpperCase() === 'CVK'
+      || [30002, 60006].includes(Number(before.process_id));
+    if (isCvkReport) {
+      if (String(xlbvProcessRows[0]?.process_code || '').trim().toUpperCase() !== 'CVK'
+          || !String(persistedExtra.work_type || '').trim()
+          || Object.hasOwn(persistedExtra, 'xlbv_mapping_v1')) {
+        throw httpError(422, 'CVK_APPROVED_IDENTITY_INVALID', 'Snapshot công việc CVK không đủ thông tin xác thực');
+      }
+      const immutable = ['work_date','shift','operation_type','operation_mode','machine_no','product_name',
+        'total_time','actual_time','deduction_time','standard_output','standard_version_id',
+        'machine_standard_id','actual_output','tt_ok','tt_ng','training_percent_snapshot','training_percent'];
+      const dateKey = v => v instanceof Date ? v.toISOString().slice(0,10) : String(v ?? '').slice(0,10);
+      const changed = immutable.some(key => {
+        if (!Object.hasOwn(inputPatch,key)) return false;
+        if (key === 'work_date') return dateKey(inputPatch[key]) !== dateKey(before[key]);
+        if (key === 'training_percent') return Number(inputPatch[key]) !== Number(before.training_percent_snapshot ?? before.training_percent);
+        const v = inputPatch[key], old = before[key];
+        return (v == null || v === '') !== (old == null || old === '')
+          || (v != null && old != null && String(v).trim() !== String(old).trim() && Number(v) !== Number(old));
+      });
+      if (changed || ['extra_data','defects','deductions'].some(key => Object.hasOwn(inputPatch,key))) {
+        throw httpError(422, 'CVK_APPROVED_WORK_IMMUTABLE', 'Chỉ cho phép sửa ghi chú CVK đã duyệt; không thay đổi loại công việc hoặc số liệu phi sản phẩm');
+      }
+    }
     const isMachineReport = String(before.operation_mode || '').toUpperCase() === 'MACHINE';
     const aggregateKeys = ['standard_output', 'actual_output', 'tt_ok', 'tt_ng', 'machine_no', 'product_name', 'defects', 'deductions', 'total_time', 'actual_time', 'deduction_time'];
     if (isMachineReport && aggregateKeys.some((key) => Object.prototype.hasOwnProperty.call(inputPatch, key))) {
@@ -97,6 +123,12 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     }
 
     const normalizedPatch = normalizeApprovedReportPatch(inputPatch, before, isMachineReport);
+    if (isCvkReport) {
+      // Normalizer otherwise derives total_time = actual_time + deduction_time;
+      // historical approved CVK time snapshots must remain unchanged on note edits.
+      for (const key of ['total_time','actual_time','deduction_time','actual_output','tt_ok','tt_ng',
+        'operation_mode','operation_type','machine_no','product_name']) normalizedPatch[key] = before[key];
+    }
 
     const payload = {
       ...before,
@@ -215,6 +247,13 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
       validation.normalized.tt_ok = output.ttOk;
       validation.normalized.tt_ng = output.totalNg;
       validation.normalized.actual_output = output.actualOutput;
+    }
+
+    if (isCvkReport) {
+      // Keep the original approved non-product snapshot, including legacy NULLs.
+      for (const key of ['machine_no','product_name','shift','work_date','operation_type','operation_mode',
+        'total_time','actual_time','deduction_time','standard_output','standard_version_id',
+        'machine_standard_id','actual_output','tt_ok','tt_ng']) validation.normalized[key] = before[key];
     }
 
     // Approved XLBV v1 metrics are bound to an immutable saved mapping.
