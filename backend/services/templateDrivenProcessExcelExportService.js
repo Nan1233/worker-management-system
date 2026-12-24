@@ -50,7 +50,21 @@ function rawValue(report, key) {
   try { const parsed = typeof extra === 'string' ? JSON.parse(extra) : extra; return parsed?.[key] ?? null; } catch (_) { return null; }
 }
 function asDate(value) { if (!value) return null; const date = value instanceof Date ? value : new Date(value); return Number.isNaN(date.getTime()) ? null : date; }
-function metric(report, key) {
+function metric(report, key, processCode) {
+  if (['K2','SX3','CVK'].includes(processCode)) {
+    const { asNumber, strictProcessQuantity, calculateMaiDoTarget } = require('../../shared/productionMetricPrimitives.cjs');
+    const { resolveReportExportTimes } = require('./commonProcessExportTimes');
+    if (processCode === 'CVK' && ['standard_output','actual_output','tt_ok','tt_ng','achievement_rate'].includes(key)) return null;
+    const times = resolveReportExportTimes({...report,process_code:processCode});
+    if (key === 'total_time') return times.totalHours;
+    if (key === 'actual_time') return times.actualHours;
+    if (key === 'achievement_rate') {
+      const training = asNumber(report.training_percent_snapshot);
+      return calculateMaiDoTarget({hours:times.actualHours,hourlyStandard:asNumber(report.standard_output),factor:training === null ? null : training/100,output:strictProcessQuantity(report.actual_output,processCode)}).achievement;
+    }
+    if (['actual_output','tt_ok','tt_ng'].includes(key)) return strictProcessQuantity(report[key],processCode);
+    return asNumber(report[key]);
+  }
   if (key === 'actual_output') return Number(report?.actual_output ?? 0); if (key === 'standard_output') return Number(report?.standard_output ?? 0); if (key === 'tt_ok') return Number(report?.tt_ok ?? 0); if (key === 'tt_ng') return Number(report?.tt_ng ?? 0);
   if (key === 'achievement_rate') { const standard = Number(report?.standard_output ?? 0), actual = Number(report?.actual_output ?? 0), time = Number(report?.actual_time ?? report?.total_time ?? 0); return standard > 0 && time > 0 ? actual / (standard * time) : 0; }
   return Number(report?.[key] ?? 0);
@@ -67,7 +81,7 @@ function writeDefectsAndDeductions(row, report, columnMap) {
 }
 function writeReportRow(sheet, rowNumber, report, processCode, mapping) {
   const row = sheet.getRow(rowNumber), c = mapping.cols; const set = (column, value) => { if (column) row.getCell(column).value = value == null ? null : value; };
-  set(c.workerCode, report.worker_code); set(c.workerName, report.full_name || report.worker_name); set(c.shift, report.shift); set(c.machine, report.machine_no); set(c.product, report.product_name || rawValue(report, 'product_code')); set(c.workDate, asDate(report.work_date)); set(c.training, report.training_percent); set(c.standard, metric(report, 'standard_output')); set(c.actual, metric(report, 'actual_output')); set(c.ok, metric(report, 'tt_ok')); set(c.ng, metric(report, 'tt_ng')); set(c.achievement, metric(report, 'achievement_rate')); set(c.totalTime, metric(report, 'total_time')); if (c.actualTime && c.actualTime !== c.totalTime) set(c.actualTime, metric(report, 'actual_time')); writeDefectsAndDeductions(row, report, mapping.map);
+  set(c.workerCode, report.worker_code); set(c.workerName, report.full_name || report.worker_name); set(c.shift, report.shift); set(c.machine, report.machine_no); set(c.product, report.product_name || rawValue(report, 'product_code')); set(c.workDate, asDate(report.work_date)); set(c.training, ['K2','SX3','CVK'].includes(processCode) ? (processCode === 'CVK' ? null : require('../../shared/productionMetricPrimitives.cjs').asNumber(report.training_percent_snapshot)) : report.training_percent); set(c.standard, metric(report, 'standard_output', processCode)); set(c.actual, metric(report, 'actual_output', processCode)); set(c.ok, metric(report, 'tt_ok', processCode)); set(c.ng, metric(report, 'tt_ng', processCode)); set(c.achievement, metric(report, 'achievement_rate', processCode)); set(c.totalTime, metric(report, 'total_time', processCode)); if (c.actualTime && c.actualTime !== c.totalTime) set(c.actualTime, metric(report, 'actual_time', processCode)); writeDefectsAndDeductions(row, report, mapping.map);
 }
 function clearBrokenAndExternalFormulas(workbook) { let removed = 0; workbook.eachSheet((sheet) => sheet.eachRow((row) => row.eachCell((cell) => { if (typeof cell.value === 'string' && cell.value.startsWith('=') && (cell.value.includes('#REF!') || /\[[^\]]+\][^!]+!/.test(cell.value))) { cell.value = null; removed += 1; } }))); return removed; }
 function clearDetailConstants(sheet, startRow, endRow) { for (let r = startRow; r <= endRow; r += 1) { const row = sheet.getRow(r); for (let c = 1; c <= sheet.columnCount; c += 1) { const cell = row.getCell(c); if (typeof cell.value !== 'string' || !cell.value.startsWith('=')) cell.value = null; } } }
