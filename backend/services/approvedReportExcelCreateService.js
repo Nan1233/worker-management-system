@@ -1,4 +1,5 @@
 const { shortageHours, countedNg } = require('../../shared/inspectionK2Workbook.cjs');
+const { validProcessQuantity, quantityUnits } = require('../../shared/productionMetricPrimitives.cjs');
 const db = require('../config/db');
 const AuditService = require('./auditService');
 const { validateProductionReport } = require('../utils/reportValidation');
@@ -45,7 +46,9 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   const deductions=Array.isArray(data.deductions)?data.deductions:[];
   const defects=Array.isArray(data.defects)?data.defects:[];
   const deductionTime=deductions.reduce((s,x)=>s+Number(x?.hours||0),0);
-  let ttNg=defects.reduce((s,x)=>s+Number(x?.quantity||0),0);
+  const can = processCode === 'CAN';
+  if (can && ![data.tt_ok, ...defects.map(x => x?.quantity)].every(v => validProcessQuantity(v, 'CAN'))) throw httpError(422,'INVALID_CAN_QUANTITY','Sản lượng Cán phải hợp lệ đến hai chữ số thập phân');
+  let ttNg=can ? defects.reduce((s,x)=>s+quantityUnits(x.quantity,'CAN'),0)/100 : defects.reduce((s,x)=>s+Number(x?.quantity||0),0);
   const actualTime=Number(data.actual_time||0), ttOk=Number(data.tt_ok||0);
   const machineNo=text(data.machine_no)||null, productName=text(data.product_name)||null;
   if(machineNo && machineNo.includes(',')) throw httpError(422,'EXCEL_MULTI_MACHINE_NOT_SUPPORTED','Dòng Excel mới chỉ hỗ trợ một máy. Báo cáo nhiều máy hãy tạo trên màn hình chi tiết.');
@@ -55,6 +58,10 @@ async function createApprovedReportFromExcel({ data, userId, actor, req=null, so
   let standardOutput=Number(master.standardOutput||0);
   
   let actualOutput=calculateProductionOutput({ok:ttOk,defects:master.authoritativeDefects}).actualOutput;
+  if (can) {
+    ttNg = master.authoritativeDefects.reduce((s,x)=>s+quantityUnits(x.quantity,'CAN'),0)/100;
+    actualOutput = (quantityUnits(ttOk,'CAN')+quantityUnits(ttNg,'CAN'))/100;
+  }
   const k2 = Number(processId)===5 ? shortageHours(data.extra_data) : {present:false,valid:true};
   if (!k2.valid) throw httpError(422,'INVALID_K2_EXTRA_DATA','Metadata Kiểm 2 không hợp lệ');
   const totalTime = k2.present ? actualTime+k2.value : actualTime+deductionTime;
