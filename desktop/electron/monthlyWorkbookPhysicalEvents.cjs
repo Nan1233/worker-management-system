@@ -13,7 +13,7 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
     }
     const grossRaw = event?.machine_time_hours;
     const gross = grossRaw == null || String(grossRaw).trim() === '' ? null : asNumber(grossRaw);
-    if (gross !== null && (!Number.isFinite(gross) || gross < 0 || hours > gross)) {
+    if (gross === null || !Number.isFinite(gross) || gross < 0 || hours > gross) {
       return { hours: null, detailsJson: null, status: 'PHYSICAL_DEDUCTION_UNKNOWN' };
     }
     // The API has a physical total, not an authoritative physical breakdown.
