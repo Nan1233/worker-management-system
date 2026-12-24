@@ -40,9 +40,9 @@ export const getReports=async():Promise<ProductionReport[]> =>(await getApproved
 export const getReportById=async(id:number,source?:string|null)=>{const normalizedSource=String(source||"").toLowerCase();const url=normalizedSource==="pending"||normalizedSource==="temp"?`/production-temp/${id}`:`/production/${id}`;const res=await api.get(url,{params:{_t:Date.now()},headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});return res.data.data||res.data;};
 export const updateReport=async(id:number,data:ProductionReport,source:"pending"|"approved"="approved",expectedUpdatedAt:string|null=null)=>{const endpoint=source==="pending"?`/production-temp/${id}`:`/production/${id}`;const payload=source==="approved"?{...data,expected_updated_at:expectedUpdatedAt||undefined}:{...data,expected_updated_at:expectedUpdatedAt||data.updated_at||undefined};const res=await api.put(endpoint,payload);return res.data;};
 export const updateTempReport=async(id:number,data:ProductionReport)=>updateReport(id,data,"pending");
-export const deleteReport = async (id: number, reason: string) => {
+export const deleteReport = async (id: number, reason: string, expectedUpdatedAt?: string) => {
   const res = await api.delete(`/production/${id}`, {
-    data: { reason: String(reason || "").trim() },
+    data: { reason: String(reason || "").trim(), expected_updated_at: expectedUpdatedAt },
   });
   return res.data;
 };
