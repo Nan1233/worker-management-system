@@ -237,7 +237,7 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
       const snapshot = report.training_percent_snapshot;
       const percent = snapshot == null || String(snapshot).trim() === '' ? null : Number(snapshot);
       const trainingFactorValue = percent !== null && Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent / 100 : null;
-      const actualOutput = toNumber(report.actual_output);
+      const actualOutput = String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' && !report.machineLines?.length ? null : asNumber(report.actual_output);
       const totalNg = toNumber(report.tt_ng);
 
       setInputCell(row, 2, report.worker_code);
