@@ -230,10 +230,9 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
     }
     dayReports.forEach((report, index) => {
       const row = sheet.getRow(rowNumbers[index]);
-      const trainingFactorValue = trainingFactor(report.training_percent_snapshot ?? report.training_percent);
-      const actualTime = toNumber(report.actual_time);
-      const standardRate = toNumber(report.standard_output);
-      const plannedOutput = actualTime * trainingFactorValue * standardRate;
+      const snapshot = report.training_percent_snapshot;
+      const percent = snapshot == null || String(snapshot).trim() === '' ? null : Number(snapshot);
+      const trainingFactorValue = percent !== null && Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent / 100 : null;
       const actualOutput = toNumber(report.actual_output);
       const totalNg = toNumber(report.tt_ng);
 
