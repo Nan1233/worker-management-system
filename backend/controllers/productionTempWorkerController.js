@@ -293,7 +293,7 @@ exports.createTempReport = async (req, res) => {
                 machineLines: rawMachineLines,
                 operationType,
                 operationMode: "MACHINE",
-                maxMachines: machinePolicy.maxMachines || 4,
+                maxMachines: machinePolicy.code === "GC" ? null : (machinePolicy.maxMachines || 4),
                 allowZeroQuantity: isNonProductWorkWithinProcess || machinePolicy.code === "CVK",
                 workDate: req.body.work_date,
                 report: { ...validation.normalized, extra_data: extraDataInput }
