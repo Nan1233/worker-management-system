@@ -917,6 +917,50 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         || safeText(a.machine_no).localeCompare(safeText(b.machine_no), undefined, { numeric: true })
         || Number(a.id) - Number(b.id));
 
+    if (group.code === 'MAI_DO' && sheetConfig.layout === 'MAI') {
+      const maiReports = reports;
+      const yearMonth = `${year}-${month}`;
+      const workerSheet = workbook.addWorksheet('KH công nhân Mài');
+      workerSheet.addRow(['Ngày', 'Mã công nhân', 'Ca', 'ID báo cáo', 'Giờ thực tế', 'Định mức giờ', 'Tỷ lệ đào tạo', 'KH công nhân', 'TT', 'TT/KH']);
+      for (const report of maiReports) {
+        const hours = asNumber(report.actual_time);
+        const rate = asNumber(report.standard_output);
+        const training = asNumber(report.training_percent_snapshot);
+        const factor = training !== null && training >= 0 && training <= 100 ? training / 100 : null;
+        const output = asNumber(report.actual_output);
+        const target = calculateMaiDoTarget({ hours, hourlyStandard: rate, factor, output });
+        const row = workerSheet.addRow([dateKey(report.work_date), report.worker_code, report.shift, report.id,
+          hours, rate, factor, target.plannedOutput, output,
+          target.plannedOutput > 0 && output !== null ? output / target.plannedOutput : null]);
+        row.getCell(7).numFmt = '0%';
+        row.getCell(10).numFmt = '0.00%';
+      }
+      workerSheet.views = [{ state: 'frozen', ySplit: 1 }];
+      const workerSummary = workbook.addWorksheet('Tổng hợp KH CN Mài');
+      workerSummary.addRow(['Kỳ', 'Số báo cáo', 'KH công nhân', 'TT', 'TT/KH']);
+      const groups = new Map();
+      const accumulate = (key, plan, output) => {
+        const group = groups.get(key) || { count: 0, plan: 0, output: 0 };
+        group.count += 1;
+        group.plan = group.plan === null || plan === null ? null : group.plan + plan;
+        group.output = group.output === null || output === null ? null : group.output + output;
+        groups.set(key, group);
+      };
+      workerSheet.eachRow((row, index) => {
+        if (index === 1) return;
+        const plan = asNumber(row.getCell(8).value);
+        const output = asNumber(row.getCell(9).value);
+        accumulate(String(row.getCell(1).value), plan, output);
+        accumulate(yearMonth, plan, output);
+      });
+      for (const [key, group] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+        const row = workerSummary.addRow([key, group.count, group.plan, group.output,
+          group.plan > 0 && group.output !== null ? group.output / group.plan : null]);
+        row.getCell(5).numFmt = '0.00%';
+      }
+      workerSummary.views = [{ state: 'frozen', ySplit: 1 }];
+    }
+
     const deductionTypes = uniqueBy(
       selected.flatMap((item) => item.deductionTypes || []),
       (item) => String(item.id || normalizeCode(item.deduction_code || item.code))
