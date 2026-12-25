@@ -41,7 +41,7 @@
   min-height: 36px;
   box-sizing: border-box;
   padding: 5px 8px;
-  font-size: 12px !important;
+  font-size:calc(var(--ktc-font-size,13px) - 1px)!important;
   line-height: 1.25;
 }
 
@@ -56,14 +56,14 @@
   min-height: 36px;
   padding: 5px 8px;
   box-sizing: border-box;
-  font-size: 12px !important;
+  font-size:calc(var(--ktc-font-size,13px) - 1px)!important;
   line-height: 1.25;
 }
 
 /* Keep the labels in the same visual scale as the Dashboard. */
 .worker-mode-group .worker-mode-label {
   margin-bottom: 6px;
-  font-size: 11px !important;
+  font-size:calc(var(--ktc-font-size,13px) - 2px)!important;
   line-height: 1.25;
   font-weight: 600;
 }
@@ -86,7 +86,7 @@
 .worker-mode-panel:has(.worker-operation-type-row) .worker-operation-type-row button {
   width: 100%;
   min-width: 0;
-  font-size: 12px !important;
+  font-size:calc(var(--ktc-font-size,13px) - 1px)!important;
 }
 
 .worker-mode-panel:has(.worker-operation-type-row) .worker-execution-mode-group {
@@ -116,7 +116,7 @@
   .worker-mode-group:has(.worker-choice-row button:nth-child(3)) .worker-choice-row button {
     min-height: 36px;
     padding-inline: 5px;
-    font-size: 12px !important;
+    font-size:calc(var(--ktc-font-size,13px) - 1px)!important;
   }
 
   .worker-mode-panel:has(.worker-operation-type-row) .worker-operation-type-row,
@@ -199,13 +199,13 @@
 
 /* Report date selector: smaller and closer to the surrounding typography. */
 .worker-form-page .worker-sticky-date-select {
-  font-size: 11.5px !important;
+  font-size:calc(var(--ktc-font-size,13px) - 1.5px)!important;
   font-weight: 600 !important;
   line-height: 1.2 !important;
 }
 
 @media (max-width: 500px) {
   .worker-form-page .worker-sticky-date-select {
-    font-size: 11.5px !important;
+    font-size:calc(var(--ktc-font-size,13px) - 1.5px)!important;
   }
 }
