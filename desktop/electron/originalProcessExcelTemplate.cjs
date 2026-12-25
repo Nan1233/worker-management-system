@@ -505,7 +505,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const deduction = asNumeric(report.deduction_time);
       if (gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) values.actualTime = gross - deduction;
     }
-    if (unifiedTimeColumns) {
+    if (unifiedTimeColumns && !(code === "GC" && String(report.operation_mode || "").trim().toUpperCase() === "MACHINE")) {
       // Export presentation only: J=K in MAI, H=I in GC, I=J in DO,
       // V=W in K2, etc. Do not modify approved records in TiDB.
       values.actualTime = values.workingTime;

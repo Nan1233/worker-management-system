@@ -33,6 +33,10 @@ export default function MachineEventPanel({ report, line, source, onChanged }: P
   const [event, setEvent] = useState<MachineProductionEvent | null>(null);
   const [physicalOk, setPhysicalOk] = useState(Number(line.ok_quantity || 0));
   const [machineHours, setMachineHours] = useState(Number(line.machine_time_hours || 0));
+  const isGc = Number(report.process_id) === 1;
+  const [physicalDeduction, setPhysicalDeduction] = useState("");
+  const [deductionReason, setDeductionReason] = useState("");
+  const [deductionDirty, setDeductionDirty] = useState(false);
   const [defects, setDefects] = useState<MachineProductionEventDefectInput[]>(
     (line.defects || []).filter((item) => Number(item.quantity || 0) > 0).map((item) => ({
       defect_type_id: item.defect_type_id,
@@ -56,6 +60,9 @@ export default function MachineEventPanel({ report, line, source, onChanged }: P
     setEventIdInput(String(value.id));
     setPhysicalOk(Number(value.physical_ok_quantity || 0));
     setMachineHours(Number(value.machine_time_hours || 0));
+    setPhysicalDeduction(String(value.physical_deduction_hours ?? ""));
+    setDeductionDirty(false);
+    setDeductionReason("");
     setDefects((value.defects || []).map((item) => ({
       defect_type_id: item.defect_type_id,
       defect_code: item.defect_code,
@@ -73,14 +80,18 @@ export default function MachineEventPanel({ report, line, source, onChanged }: P
 
   const message = (err: unknown, fallback: string) => axios.isAxiosError(err) ? err.response?.data?.message || fallback : fallback;
 
+  const deductionValue = physicalDeduction.trim() === "" ? null : Number(physicalDeduction);
+  const validDeduction = !isGc || deductionValue === null || (/^\d+(?:\.\d{1,4})?$/.test(physicalDeduction) && Number.isFinite(deductionValue) && deductionValue >= 0 && deductionValue <= machineHours);
   const createEvent = async () => {
     if (!canManage || !line.id || !report.process_id || !report.work_date || !report.shift || !line.product_code) return;
+    if (!validDeduction) { setError("Giờ trừ máy không hợp lệ."); return; }
     try {
       setBusy(true); setError("");
       const created = await createMachineProductionEvent({
         process_id: Number(report.process_id), machine_id: line.machine_id, machine_code: line.machine_code,
         product_code: line.product_code, work_date: report.work_date, shift: report.shift,
         physical_ok_quantity: physicalOk, machine_time_hours: machineHours, defects,
+        ...(isGc ? { physical_deduction_hours: deductionValue } : {}),
         temp_machine_line_ids: [Number(line.id)],
       });
       hydrate(created); await onChanged?.();
@@ -103,9 +114,10 @@ export default function MachineEventPanel({ report, line, source, onChanged }: P
 
   const updateEvent = async () => {
     if (!canManage || !event) return;
+    if (!validDeduction || (isGc && deductionDirty && !deductionReason.trim())) { setError("Kiểm tra giờ trừ máy và nhập lý do thay đổi."); return; }
     try {
       setBusy(true); setError("");
-      hydrate(await updateMachineProductionEvent(event.id, { physical_ok_quantity: physicalOk, machine_time_hours: machineHours, defects }));
+      hydrate(await updateMachineProductionEvent(event.id, { physical_ok_quantity: physicalOk, machine_time_hours: machineHours, defects, ...(isGc && deductionDirty ? { physical_deduction_hours: deductionValue, reason: deductionReason.trim() } : {}) }));
       await onChanged?.();
     } catch (err) { setError(message(err, "Không thể cập nhật production event.")); }
     finally { setBusy(false); }
@@ -128,6 +140,8 @@ export default function MachineEventPanel({ report, line, source, onChanged }: P
     <div className="detail-basic-grid">
       <label className="detail-basic-item"><span>Physical OK</span><input type="number" min="0" step="1" value={physicalOk} readOnly={!canManage} disabled={!canManage || busy} onChange={(e)=>setPhysicalOk(Number(e.target.value))}/></label>
       <label className="detail-basic-item"><span>Machine hours</span><input type="number" min="0.01" step="0.01" value={machineHours} readOnly={!canManage} disabled={!canManage || busy} onChange={(e)=>setMachineHours(Number(e.target.value))}/></label>
+      {isGc && <label className="detail-basic-item"><span>Giờ trừ máy vật lý (trống = chưa biết)</span><input type="number" min="0" step="0.0001" value={physicalDeduction} readOnly={!canManage} disabled={!canManage || busy} onChange={e=>{setPhysicalDeduction(e.target.value);setDeductionDirty(true);}}/></label>}
+      {isGc && event && deductionDirty && <label className="detail-basic-item"><span>Lý do thay đổi giờ trừ máy</span><input value={deductionReason} maxLength={500} disabled={!canManage || busy} onChange={e=>setDeductionReason(e.target.value)}/></label>}
       <div className="detail-basic-item"><span>Event</span><strong>{event ? `#${event.id} · ${event.status}` : "Chưa liên kết"}</strong></div>
       <div className="detail-basic-item"><span>Physical counted</span><strong>{event ? Number(event.physical_counted_output).toLocaleString("vi-VN") : "—"}</strong></div>
     </div>

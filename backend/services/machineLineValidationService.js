@@ -26,7 +26,7 @@ const { validProcessQuantity, quantityUnits } = require("../../shared/production
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
     const standardResolver = injectedStandardResolver || createStandardResolver({ query });
 
-    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null, historicalMachineLines = [] }) => {
+    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null, historicalMachineLines = [], historicalWorkDate = null }) => {
         // An empty machine-line list is valid when there is no machine data to
         // validate. The caller decides whether a process requires a machine.
         // This is important for edit flows: the update model may pass an empty
@@ -42,7 +42,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         const quantityLabel = can ? "số không âm, tối đa 2 chữ số thập phân" : "số nguyên không âm";
         const k2 = Number(processId) === 5 && report ? shortageHours(report.extra_data) : {present:false,valid:true};
         if (!k2.valid || (k2.present && (!validateK2Hours(report).valid || machineLines.length !== 1))) return {valid:false,lines:[],totals:null,errors:{machine_lines:'Hợp đồng giờ Kiểm 2 không hợp lệ'}};
-        if (machineLines.length > maxMachines) {
+        if (Number(processId) !== 1 && machineLines.length > maxMachines) {
             errors.machine_lines = `Chỉ được chọn tối đa ${maxMachines} máy`;
             return { valid: false, lines: [], totals: null, errors };
         }
@@ -351,9 +351,18 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 }
             }
 
+            // GC standards are historical only when the lookup identity is unchanged.
+            const gcKey = item => normalizeCode(item?.machine_code).toUpperCase() + '\u0000' + normalizeCode(item?.product_code);
+            const gcCandidates = Number(processId) === 1 && historicalWorkDate != null && String(historicalWorkDate).slice(0,10) === String(workDate).slice(0,10)
+                ? historicalMachineLines.filter(saved => gcKey(saved) === gcKey(line) && Number(saved.machine_id) === Number(machine.id)) : [];
+            const gcPrior = gcCandidates.length === 1 && machineLines.filter(item => gcKey(item) === gcKey(line)).length === 1 ? gcCandidates[0] : null;
+            if (gcCandidates.length && !gcPrior) {
+                errors[`machine_lines.${index}.product_code`] = 'Không xác định duy nhất dòng định mức GC lịch sử';
+                continue;
+            }
             let resolvedStandard;
             try {
-                const prior = String(machine.process_code || "").trim().toUpperCase() === "MAI" && historicalMachineLines.find(saved => String(saved.machine_code || "").trim().toUpperCase() === String(machine.machine_code || "").trim().toUpperCase() && String(saved.product_code || "").trim() === String(productCode).trim());
+                const prior = gcPrior || String(machine.process_code || "").trim().toUpperCase() === "MAI" && historicalMachineLines.find(saved => String(saved.machine_code || "").trim().toUpperCase() === String(machine.machine_code || "").trim().toUpperCase() && String(saved.product_code || "").trim() === String(productCode).trim());
                 resolvedStandard = prior ? {
                     standardOutput: prior.standard_output,
                     standardTimeSeconds: prior.standard_time_seconds,
@@ -425,9 +434,9 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 actual_time_hours: actualTimeHours,
                 deduction_time_hours: deductionTimeHours,
                 deductions: normalizedDeductions,
-                standard_time_seconds: Number(resolvedStandard.standardTimeSeconds || 0) || null,
+                standard_time_seconds: gcPrior ? gcPrior.standard_time_seconds : Number(resolvedStandard.standardTimeSeconds || 0) || null,
                 standard_output: preserveMissingStandard ? resolvedStandard.standardOutput : standardOutput,
-                standard_source: resolvedStandard.source === "MACHINE" ? "MACHINE" : "PRODUCT_VERSION",
+                standard_source: gcPrior ? gcPrior.standard_source : resolvedStandard.source === "MACHINE" ? "MACHINE" : "PRODUCT_VERSION",
                 counted_output: countedOutput,
                 earned_standard_hours: earnedStandardHours,
                 ok_quantity: okQuantity,

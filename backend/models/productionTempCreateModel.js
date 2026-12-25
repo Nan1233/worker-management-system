@@ -390,18 +390,25 @@ module.exports = {
 
         const lineRows = [];
         const defectRows = [];
-        for (let index = 0; index < Math.min(machineLines.length, 4); index += 1) {
+        for (let index = 0; index < (Number(options.processId) === 1 ? machineLines.length : Math.min(machineLines.length, 4)); index += 1) {
             const line = machineLines[index] || {};
             const requestedEventId = line.machine_event_id || null;
             const normalizedRequestedEventId = Number(requestedEventId) || null;
-            const preservedEventId = normalizedRequestedEventId || (
-                options.preserveEventLinks
-                    ? Number((oldLines || []).find((old) =>
-                        String(old.machine_code || '').trim().toUpperCase() === String(line.machine_code || '').trim().toUpperCase()
-                        && String(old.product_code || '').trim() === String(line.product_code || '').trim()
-                      )?.machine_event_id || 0) || null
-                    : null
-            );
+            const sameIdentity = (old) =>
+                String(old.machine_code || '').trim().toUpperCase() === String(line.machine_code || '').trim().toUpperCase()
+                && String(old.product_code || '').trim() === String(line.product_code || '').trim();
+            const gcHistory = Number(options.processId) === 1 && options.preserveEventLinks
+                ? oldLines.filter(sameIdentity) : [];
+            const gcIncomingCount = Number(options.processId) === 1
+                ? machineLines.filter(sameIdentity).length : 0;
+            const gcMatched = gcHistory.length === 1 && gcIncomingCount === 1 ? gcHistory[0] : null;
+            const preservedEventId = Number(options.processId) === 1 && options.preserveEventLinks
+                ? (Number(gcMatched?.machine_event_id) || null)
+                : normalizedRequestedEventId || (
+                    options.preserveEventLinks
+                        ? Number((oldLines || []).find(sameIdentity)?.machine_event_id || 0) || null
+                        : null
+                );
             lineRows.push([
                 tempReportId,
                 preservedEventId,
@@ -414,7 +421,7 @@ module.exports = {
                 Number(line.machine_time_hours) || 0,
                 line.actual_time_hours == null || String(line.actual_time_hours).trim() === '' ? null : Number(line.actual_time_hours),
                 Number(line.standard_output) || 0,
-                Number(line.standard_time_seconds) || null,
+                Number(options.processId) === 1 ? (line.standard_time_seconds == null ? null : Number(line.standard_time_seconds)) : (Number(line.standard_time_seconds) || null),
                 storedStandardSource(line.standard_source),
                 can ? quantityUnits(line.ok_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
                 can ? quantityUnits(line.ng_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),
@@ -469,7 +476,7 @@ module.exports = {
             const can = Number(group?.processId) === 8;
             const machineLines = Array.isArray(group?.machineLines) ? group.machineLines : [];
             if (!Number.isInteger(reportId) || reportId <= 0) continue;
-            for (let index = 0; index < Math.min(machineLines.length, 4); index += 1) {
+            for (let index = 0; index < (Number(group?.processId) === 1 ? machineLines.length : Math.min(machineLines.length, 4)); index += 1) {
                 const line = machineLines[index] || {};
                 lineRows.push([
                     reportId, Number(line.machine_event_id) || null, Number(line.machine_id) || null,
@@ -477,7 +484,7 @@ module.exports = {
                     Number(line.standard_version_id) || null, Number(line.machine_standard_id) || null,
                     String(line.product_code || "").trim(), Number(line.machine_time_hours) || 0,
                     line.actual_time_hours == null || String(line.actual_time_hours).trim() === '' ? null : Number(line.actual_time_hours),
-                    Number(line.standard_output) || 0, Number(line.standard_time_seconds) || null,
+                    Number(line.standard_output) || 0, Number(group?.processId) === 1 ? (line.standard_time_seconds == null ? null : Number(line.standard_time_seconds)) : (Number(line.standard_time_seconds) || null),
                     storedStandardSource(line.standard_source),
                     can ? quantityUnits(line.ok_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ok_quantity) || 0)),
                     can ? quantityUnits(line.ng_quantity ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(line.ng_quantity) || 0)),

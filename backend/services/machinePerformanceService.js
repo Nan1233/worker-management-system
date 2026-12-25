@@ -173,7 +173,9 @@ const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEv
     const duplicate = id > 0 && seen.has(id);
     if (id > 0) seen.add(id);
     const physicalHours = duplicate ? 0 : hours;
-    const maximum = physicalHours === null ? null : Math.max(0, safeNumber(line.standard_output)) * physicalHours;
+    const savedMaximum = event?.maximum_output;
+    const validMaximum = savedMaximum != null && String(savedMaximum).trim() !== '' && Number.isFinite(Number(savedMaximum)) && Number(savedMaximum) >= 0;
+    const maximum = physicalHours === null || !validMaximum ? null : duplicate ? 0 : Number(savedMaximum);
     // Keep the original participation hours on the line.
     return { ...result, physical_machine_hours: physicalHours, maximum_output: maximum,
       machine_efficiency_percent: maximum === null ? null : maximum > 0 ? result.counted_output / maximum * 100 : 0 };

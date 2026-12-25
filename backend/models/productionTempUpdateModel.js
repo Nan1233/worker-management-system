@@ -5,7 +5,7 @@ const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
 const { recalculateReportOutput } = require("../utils/productionOutputCalculation");
-const { validateMachineLines } = require("../services/machineLineValidationService");
+const { validateMachineLines, createMachineLineValidator } = require("../services/machineLineValidationService");
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback, editableFields } = require("./productionTempModelShared");
 const { validateMachineWorkerCapacityLocked } = require("../domain/factoryMachineRuleService");
 
@@ -240,6 +240,20 @@ module.exports = {
                 }
             }
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
+            // GC manual edits retain the authoritative historical rate when lookup identity is unchanged.
+            if (resolvedProcessCode === "GC") {
+                const next = (key) => Object.hasOwn(data, key) ? data[key] : current[key];
+                const mode = (value) => String(value ?? "").trim().toUpperCase();
+                const { gcWorkTypeFromOperationType } = require("../utils/gcMachineWorkType");
+                if (mode(current.operation_mode) === "MANUAL" && mode(next("operation_mode")) === "MANUAL"
+                    && String(next("product_name") ?? "").trim() === String(current.product_name ?? "").trim()
+                    && nextWorkDate === String(current.work_date || "").slice(0, 10)
+                    && gcWorkTypeFromOperationType(next("operation_type")) === gcWorkTypeFromOperationType(current.operation_type)) {
+                    for (const key of ["standard_output", "standard_version_id", "machine_standard_id"]) {
+                        data[key] = current[key];
+                    }
+                }
+            }
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
             let normalizedMachineLines = null;
             // The controller already resolved the process code from the same report row; only query when a
@@ -247,14 +261,26 @@ module.exports = {
 
             const isParallelMachineProcess = ["GC", "MAI"].includes(String(processRows?.[0]?.process_code || "").trim().toUpperCase());
             if (hasMachineLines) {
+                const validateLockedLines = resolvedProcessCode === "GC"
+                    ? createMachineLineValidator({ query: (sql, params = []) => query(connection, sql, params) })
+                    : validateMachineLines;
                 // The controller validated these exact lines moments ago in the same request (options.machineLinesValidated);
                 // repeating the master-data reads here only burns Worker subrequests. The locked capacity check below
                 // still runs inside the transaction. Direct callers keep the full validation.
-                const validation = options.machineLinesValidated === true && String(processRows?.[0]?.process_code || '').trim().toUpperCase() !== 'MAI' && Array.isArray(data.machine_lines)
+                const validation = options.machineLinesValidated === true && !isParallelMachineProcess && Array.isArray(data.machine_lines)
                     ? { valid: true, lines: data.machine_lines, errors: {} }
-                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [] });
+                    : await validateLockedLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: resolvedProcessCode === "GC" ? null : 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [], historicalWorkDate: current.work_date });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                // GC parent rate must be derived from the same authoritative lines
+                // that will be persisted, not the earlier unlocked controller result.
+                if (resolvedProcessCode === "GC" && normalizedMachineLines.length) {
+                    const hours = normalizedMachineLines.reduce((sum, line) => sum + Number(line.machine_time_hours || 0), 0);
+                    const maximum = normalizedMachineLines.reduce((sum, line) => sum + Number(line.maximum_output || 0), 0);
+                    data.standard_output = hours > 0 ? maximum / hours : 0;
+                    data.standard_version_id = null;
+                    data.machine_standard_id = null;
+                }
                 if (String(processRows?.[0]?.process_code || "").trim().toUpperCase() === "MAI") {
                     // Preserve saved historical KH and standard on an unchanged run.
                     const history = Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : [];
@@ -305,6 +331,12 @@ module.exports = {
                         error.status = 422; error.code = "MACHINE_WORKER_LIMIT_EXCEEDED";
                         error.isPublic = true; error.details = lockedCapacity.errors; throw error;
                     }
+                }
+                if (gcAccounting.isGcMachine(current) && normalizedMachineLines.length === 1) {
+                    const line = normalizedMachineLines[0];
+                    data.total_time = line.machine_time_hours;
+                    data.actual_time = line.actual_time_hours;
+                    data.deduction_time = line.deduction_time_hours;
                 }
                 data.machine_lines = normalizedMachineLines;
             }

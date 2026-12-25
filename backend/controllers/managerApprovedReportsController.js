@@ -106,6 +106,9 @@ exports.getApprovedReports = async (req, res) => {
                 ELSE pr.actual_time
               END AS actual_time,
               CASE
+                WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                THEN (SELECT CASE WHEN COUNT(ml.maximum_output)=COUNT(*) THEN SUM(ml.maximum_output) END FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                 THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),(
@@ -236,31 +239,37 @@ exports.getApprovedReports = async (req, res) => {
                   SUM(GREATEST(0,ml.machine_time_hours)) AS gross_hours,
                   SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))) AS net_hours,
                   SUM(GREATEST(0,COALESCE(ml.deduction_time_hours,0))) AS deduction_hours,
-                  SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))*GREATEST(0,COALESCE(ml.standard_output,0))) AS target_output
+                  SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))*GREATEST(0,COALESCE(ml.standard_output,0))) AS target_output,
+                  CASE WHEN COUNT(ml.maximum_output)=COUNT(*) THEN SUM(ml.maximum_output) END AS gc_target_output,
+                  CASE WHEN COUNT(ml.actual_time_hours)=COUNT(*) THEN SUM(ml.actual_time_hours) END AS gc_actual_hours
              FROM production_report_machine_lines ml JOIN selected ON selected.id=ml.report_id
              GROUP BY ml.report_id
          )
          SELECT pr.*, p.process_name, w.worker_code, u.full_name,
               COALESCE(pr.training_percent_snapshot, w.training_percent, 100) AS training_percent,
               CASE
+                WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND ml_totals.line_count > 0 THEN ml_totals.gross_hours
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND ml_totals.line_count > 0
                 THEN COALESCE(NULLIF(pr.total_time,0),ml_totals.gross_hours,0)
                 ELSE pr.total_time
               END AS total_time,
               CASE
+                WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND ml_totals.line_count > 0 THEN ml_totals.gc_actual_hours
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND ml_totals.line_count > 0
                 THEN COALESCE(NULLIF(pr.actual_time,0),ml_totals.net_hours,0)
                 ELSE pr.actual_time
               END AS actual_time,
               CASE
+                WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND ml_totals.line_count > 0 THEN ml_totals.deduction_hours
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND ml_totals.line_count > 0
                 THEN COALESCE(NULLIF(pr.deduction_time,0),ml_totals.deduction_hours,0)
                 ELSE pr.deduction_time
               END AS deduction_time,
               CASE
+                WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND ml_totals.line_count > 0 THEN ml_totals.gc_target_output
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND ml_totals.line_count > 0
                 THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),ml_totals.target_output,0)

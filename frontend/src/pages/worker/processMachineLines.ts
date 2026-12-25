@@ -46,6 +46,8 @@ export function getMaxMachineCount(
     ? "" : String(processCodeOrLines || "").trim().toUpperCase();
   const lines = Array.isArray(processCodeOrLines)
     ? processCodeOrLines : (Array.isArray(linesOrMax) ? linesOrMax : []);
+  // GC has no report-line count cap; machine validity is checked per line.
+  if (processCode === "GC") return Number.POSITIVE_INFINITY;
   const fixedLimit = FIXED_MACHINE_REPORT_LINE_LIMITS[processCode];
   if (fixedLimit !== undefined) return fixedLimit;
   const optionCount = Array.isArray(machineOptions) ? machineOptions.length : 0;

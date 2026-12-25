@@ -1,3 +1,4 @@
+import { gcWorkerHours } from "./gcWorkerHours";
 import { useProcessDraftSaveWarning } from "./useProcessDraftSaveWarning";
 import { cancelProcessDraftAutosave } from "./processDraftLifecycle";
 import { validateProcessForm } from "./validateProcessForm";
@@ -349,27 +350,42 @@ const machineAutocompleteOptions =
         setForm((current) => applyMachineAggregateToForm(current, aggregate, machineLines.length, activeNgOptions));
     }, [usesMultiMachineLines, machineLines, activeNgOptions]);
 
+    const gcManualResolvedKey = useRef<string | null>(null);
+    const gcMachineDate = useRef(form.workDate);
+    useEffect(() => {
+        if (processCode !== "GC" || gcMachineDate.current === form.workDate) return;
+        gcMachineDate.current = form.workDate;
+        if (operationMode !== "MACHINE") return;
+        machineLines.forEach((line, index) => {
+            if (line.productCode.trim()) void refreshMachineLineStandard(index, line.machineCode, line.productCode);
+        });
+    }, [processCode, form.workDate, operationMode, machineLines, refreshMachineLineStandard]);
     useEffect(() => {
         let active = true;
+        const gcManual = processCode === "GC" && operationMode === "MANUAL" && !isCvkMode;
+        if (gcManual) gcManualResolvedKey.current = null;
         if (!form.productName.trim() || !form.workDate) {
             return () => { active = false; };
         }
+        if (gcManual) setForm(current => ({ ...current, standardOutput: "" }));
+        const lookupKey = JSON.stringify([processInfo.id, operationType, form.productName.trim(), form.workDate]);
         void resolveProductStandard(
             processInfo.id,
-            form.machineNo.trim(),
+            processCode === "GC" && operationMode === "MANUAL" ? "" : form.machineNo.trim(),
             form.productName.trim(),
             form.workDate
         ).then((resolved) => {
             if (!active) return;
             const resolvedOutput = Number(resolved.resolved_output_per_hour || 0);
             if (resolvedOutput > 0) {
+                if (gcManual) gcManualResolvedKey.current = lookupKey;
                 setForm((current) => ({ ...current, standardOutput: String(resolvedOutput) }));
             }
         }).catch(() => {
             // Standard lookup failure keeps the manually entered standard; KQD is always ordinary NG.
         });
         return () => { active = false; };
-    }, [processInfo.id, form.machineNo, form.productName, form.workDate]);
+    }, [processInfo.id, processCode, operationMode, operationType, isCvkMode, form.machineNo, form.productName, form.workDate]);
 
     // KQD is an ordinary NG defect: actual output is always TT OK + every NG.
     const calculateActualOutput = (values: FormState): number =>
@@ -856,7 +872,10 @@ const machineAutocompleteOptions =
         activeNgOptions, calculateActualOutput, showToast
     });
 
-    const validateForm = (): string => validateProcessForm({
+    const validateForm = (): string => {
+        if (processCode === "GC" && !isCvkMode && operationMode === "MANUAL" && gcManualResolvedKey.current !== JSON.stringify([processInfo.id, operationType, form.productName.trim(), form.workDate])) return "Vui lòng chờ định mức sản phẩm hợp lệ.";
+        if (processCode === "GC" && operationMode === "MACHINE" && gcMachineDate.current !== form.workDate) return "Vui lòng chờ tải định mức máy theo ngày.";
+        return validateProcessForm({
         loadingMasterData,
         loadingWorker,
         worker,
@@ -880,6 +899,7 @@ const machineAutocompleteOptions =
         currentExtraFields,
         extraData,
     });
+    };
 
 
     // =====================================================
@@ -989,6 +1009,17 @@ const machineAutocompleteOptions =
                     setExtraData={setExtraData}
                 />}
 
+                {processCode === "GC" && usesMachineLineAccounting && !isCvkMode && (
+                    <section className="worker-form-card">
+                        <h2 className="worker-card-title">Giờ công nhân</h2>
+                        <p>Nhập một lần cho toàn bộ nhóm máy. Không nhập tổng giờ chạy máy vào đây.</p>
+                        <div className="worker-field-block"><label className="worker-field-label" htmlFor="gc-worker-total-hours">Tổng giờ công</label>
+                        <input id="gc-worker-total-hours" className="worker-text-input" type="number" min="0" max="12" step="0.0001" value={form.gcWorkerTotalHours ?? ""} onChange={event=>setForm(current=>({...current,gcWorkerTotalHours:event.target.value}))}/></div>
+                        <div className="worker-field-block"><label className="worker-field-label" htmlFor="gc-worker-deduction-hours">Giờ trừ công nhân</label>
+                        <input id="gc-worker-deduction-hours" className="worker-text-input" type="number" min="0" max="12" step="0.0001" value={form.gcWorkerDeductionHours ?? ""} onChange={event=>setForm(current=>({...current,gcWorkerDeductionHours:event.target.value}))}/></div>
+                        <p>Giờ công thực tế: {gcWorkerHours(form.gcWorkerTotalHours,form.gcWorkerDeductionHours)?.net ?? "Chưa xác định"}</p>
+                    </section>
+                )}
 
                 {!usesMachineLineAccounting && (
                     <ProcessTimeDeductionSection

@@ -1,3 +1,4 @@
+import { gcWorkerHours } from "./gcWorkerHours";
 import type { MachineOption, ProductStandardOption } from "../../services/masterDataService";
 import type { ProductionReport } from "../../types/production";
 import type { DeductionState, FormState, MachineLineState, OperationType } from "./processPageConfig";
@@ -59,6 +60,8 @@ export function buildProductionReportPayload(args: {
     if (noStandardLongWork && isNoStandardLongWork(productCode)) return 0;
     const current = Number(currentValue);
     if (Number.isFinite(current) && current > 0) return current;
+    // GC must use the date-aware resolved rate, never the largest catalogue rate.
+    if (String(args.processCode || "").trim().toUpperCase() === "GC" || Number(args.processId) === 1) return 0;
     const normalizedProduct = getFullProductCode(productCode, args.productOptions, args.processCode).toUpperCase();
     if (!normalizedProduct) return 0;
     const candidates = args.productOptions
@@ -229,7 +232,9 @@ export function buildProductionReportPayload(args: {
   const submittedProductName = isCvk || isNonProductWorkWithinProcess ? "" : (isMaiWithoutMachine ? maiNoMachineProducts : (useMachineLinesPayload ? [...new Set(lines.map(l=>l.product_code).filter(Boolean))].join(", ") : resolveSubmittedProductCode(args.form.productName, args.form.machineNo, args.operationType, args.productOptions, args.processCode || "")));
   const submittedOperationMode = isCvk || isNonProductWorkWithinProcess || isMaiWithoutMachine ? "MANUAL" : (useMachineLinesPayload ? "MACHINE" : (args.usesAnyMachine&&!args.isCutLongProcess ? "MACHINE" : "MANUAL"));
 
+  const gcAttendance = isGcMachineLineAccounting && !isCvk && !isNonProductWorkWithinProcess ? gcWorkerHours(args.form.gcWorkerTotalHours,args.form.gcWorkerDeductionHours) : null;
   return {
+    ...(args.clientRequestId && gcAttendance ? {worker_total_hours:gcAttendance.worker_total_hours,worker_deduction_hours:gcAttendance.worker_deduction_hours} : {}),
     process_id: effectiveProcessId, process_code: isDedicatedCvkProcess ? "CVK" : args.processCode, work_date:args.form.workDate, shift:args.form.shift,
     machine_no:submittedMachineNo,
     product_name:submittedProductName,

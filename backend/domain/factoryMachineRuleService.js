@@ -92,7 +92,7 @@ const validateFactoryMachineRules = async ({
   if (!lines.length) return { valid: true, errors: {}, rules: [] };
 
   const uniqueCodes = new Set(lines.map(line => normalizeMachineCode(line.machine_code)));
-  if (MULTI_MACHINE_PROCESS_CODES.has(code) && uniqueCodes.size > getMaxMachinesPerWorker(code)) {
+  if (code !== 'GC' && MULTI_MACHINE_PROCESS_CODES.has(code) && uniqueCodes.size > getMaxMachinesPerWorker(code)) {
     return { valid: false, errors: { machine_lines: `Một công nhân chỉ được chạy tối đa ${getMaxMachinesPerWorker(code)} máy trong công đoạn ${code}.` } };
   }
   // The locked validator below performs the authoritative cross-report check.
@@ -158,13 +158,11 @@ function validateGcDurationCapacity({ lines, rows, workerId, configByCode, maxMa
     const workers = buckets.get(key);
     workers.set(worker, (workers.get(worker) || 0) + gross);
   }
-  if (ownMachines.size > maxMachines) return fail('Một công nhân chỉ được chạy tối đa ' + maxMachines + ' máy GC trong ngày/ca.');
   for (const line of lines) {
     const workers = buckets.get(identity(line));
-    const configured = configByCode.get(normalizeMachineCode(line.machine_code));
-    if (![1, 2].includes(configured)) return fail('GC: cấu hình số công nhân trên máy không hợp lệ.');
+    if (!configByCode.has(normalizeMachineCode(line.machine_code))) return fail('GC: máy không hợp lệ hoặc không hoạt động.');
     const totals = [...workers.values()];
-    if (totals.some(n => n > 12 + 1e-9) || totals.reduce((a, b) => a + b, 0) > configured * 12 + 1e-9)
+    if (totals.some(n => n > 12 + 1e-9))
       return fail('GC: vượt tổng thời lượng tham gia cho phép trên máy ' + normalizeMachineCode(line.machine_code) + '.');
   }
   return { valid: true, errors: {} };
@@ -185,7 +183,7 @@ const validateMachineWorkerCapacityLocked = async ({
 
   const uniqueCodes = [...new Set(lines.map((line) => normalizeMachineCode(line.machine_code)))];
   const maxMachines = getMaxMachinesPerWorker(code);
-  if (MULTI_MACHINE_PROCESS_CODES.has(code) && uniqueCodes.length > maxMachines) {
+  if (code !== 'GC' && MULTI_MACHINE_PROCESS_CODES.has(code) && uniqueCodes.length > maxMachines) {
     return {
       valid: false,
       errors: { machine_lines: `Một công nhân chỉ được chạy tối đa ${maxMachines} máy trong công đoạn ${code}.` }

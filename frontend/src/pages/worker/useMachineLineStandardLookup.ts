@@ -52,7 +52,7 @@ export function useMachineLineStandardLookup({
             return;
         }
 
-        updateMachineLine(index, { standardLoading: true, standardError: "" });
+        updateMachineLine(index, { ...(processCode === "GC" ? { standardOutputPerHour: 0, standardTimeSeconds: null, standardSource: null } : {}), standardLoading: true, standardError: "" });
         try {
             const resolved = await getCachedResolvedProductStandard(
                 processId,
