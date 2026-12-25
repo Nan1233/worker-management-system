@@ -5,7 +5,7 @@ const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
 const { recalculateReportOutput } = require("../utils/productionOutputCalculation");
-const { validateMachineLines } = require("../services/machineLineValidationService");
+const { validateMachineLines, createMachineLineValidator } = require("../services/machineLineValidationService");
 const { query, getConnection, beginReadCommittedTransaction, commit, rollback, editableFields } = require("./productionTempModelShared");
 const { validateMachineWorkerCapacityLocked } = require("../domain/factoryMachineRuleService");
 
@@ -261,12 +261,15 @@ module.exports = {
 
             const isParallelMachineProcess = ["GC", "MAI"].includes(String(processRows?.[0]?.process_code || "").trim().toUpperCase());
             if (hasMachineLines) {
+                const validateLockedLines = resolvedProcessCode === "GC"
+                    ? createMachineLineValidator({ query: (sql, params = []) => query(connection, sql, params) })
+                    : validateMachineLines;
                 // The controller validated these exact lines moments ago in the same request (options.machineLinesValidated);
                 // repeating the master-data reads here only burns Worker subrequests. The locked capacity check below
                 // still runs inside the transaction. Direct callers keep the full validation.
                 const validation = options.machineLinesValidated === true && !isParallelMachineProcess && Array.isArray(data.machine_lines)
                     ? { valid: true, lines: data.machine_lines, errors: {} }
-                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: resolvedProcessCode === "GC" ? null : 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [], historicalWorkDate: current.work_date });
+                    : await validateLockedLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: resolvedProcessCode === "GC" ? null : 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [], historicalWorkDate: current.work_date });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
                 // GC parent rate must be derived from the same authoritative lines
