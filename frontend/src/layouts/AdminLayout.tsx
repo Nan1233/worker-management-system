@@ -32,6 +32,7 @@ export default function AdminLayout(){
  const {unreadCount}=useNotificationBadge(can("NOTIFICATION_VIEW"));
  const user=getStoredUser();
  const roleLabel=user?.is_super_admin?"Super Admin":ADMIN_LABEL;
+ const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
  const [mobileMoreOpen,setMobileMoreOpen]=useState(false),[mobileSidebarOpen,setMobileSidebarOpen]=useState(false);
  // Master Control Center is Super Admin only; the backend enforces it, the menu only mirrors it.
  const visible=items.filter(item=>can(item.permission)&&(item.path!=="master-control"||user?.is_super_admin===true));
@@ -46,22 +47,22 @@ export default function AdminLayout(){
   document.addEventListener("keydown",onKeyDown);
   return()=>document.removeEventListener("keydown",onKeyDown);
  },[mobileMoreOpen,mobileSidebarOpen]);
- return <div className="admin-layout">
+ return <div className="admin-layout" data-sidebar-collapsed={sidebarCollapsed}>
   <aside className={`admin-sidebar${mobileSidebarOpen?" open":""}`}>
    <button className="admin-brand" type="button" onClick={()=>go("")}><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" className="admin-brand-logo"/><span><strong>KTC (HANOI) CO., LTD</strong><small>Trung tâm quản trị hệ thống</small></span></button>
    <div className="admin-sidebar-heading">QUẢN TRỊ HỆ THỐNG</div>
    <nav className="admin-menu" aria-label="Điều hướng quản trị viên">
-    {visible.map(item=>{const Icon=item.icon;return <button key={item.path||"home"} type="button" className={active(item.path)?"active":""} onClick={()=>go(item.path)}><Icon size={18}/><span>{item.label}</span></button>;})}
+    {visible.map(item=>{const Icon=item.icon;return <button key={item.path||"home"} title={item.label} aria-label={item.label} type="button" className={active(item.path)?"active":""} onClick={()=>go(item.path)}><Icon size={18}/><span>{item.label}</span></button>;})}
    </nav>
    <div className="admin-sidebar-footer">
-    {user?.is_super_admin===true?<button type="button" className="admin-security-status" onClick={()=>go("master-control/health")}><span className="admin-status-dot"/><span><strong>Trạng thái hệ thống</strong><small>Xem đo thực tế trong Master Control</small></span></button>:null}
-    <button type="button" className={active("profile")?"active":""} onClick={()=>go("profile")}><UserRound size={18}/><span>Cá nhân</span></button>
+    {user?.is_super_admin===true?<button type="button" className="admin-security-status" aria-label="Trạng thái hệ thống" title="Trạng thái hệ thống" onClick={()=>go("master-control/health")}><span className="admin-status-dot"/><span><strong>Trạng thái hệ thống</strong><small>Xem đo thực tế trong Master Control</small></span></button>:null}
+    <button type="button" aria-label="Cá nhân" title="Cá nhân" className={active("profile")?"active":""} onClick={()=>go("profile")}><UserRound size={18}/><span>Cá nhân</span></button>
    </div>
   </aside>
   {mobileSidebarOpen&&<button className="admin-sidebar-backdrop" aria-label="Đóng menu" type="button" onClick={()=>setMobileSidebarOpen(false)}/>} 
   <section className="admin-main">
    <header className="admin-header">
-    <div className="admin-header-left"><button className="admin-mobile-menu" type="button" aria-label="Mở menu" onClick={()=>setMobileSidebarOpen(true)}><Menu size={20}/></button><div className="admin-header-title"><strong>KTC Production Control</strong><span>ADMIN CONSOLE</span></div></div>
+    <div className="admin-header-left"><button type="button" className="admin-sidebar-toggle" aria-label={sidebarCollapsed?"Mở rộng sidebar":"Thu gọn sidebar"} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><Menu size={18}/></button><button className="admin-mobile-menu" type="button" aria-label="Mở menu" onClick={()=>setMobileSidebarOpen(true)}><Menu size={20}/></button><div className="admin-header-title"><strong>KTC Production Control</strong><span>ADMIN CONSOLE</span></div></div>
     <div className="admin-header-actions">{can("NOTIFICATION_VIEW")&&<button className="admin-notification" type="button" aria-label="Thông báo" onClick={()=>go("notifications")}><Bell size={19}/>{unreadCount>0&&<b>{unreadCount>9?"9+":unreadCount}</b>}</button>}<button className="admin-user" type="button" onClick={()=>go("profile")}><span className="admin-user-avatar">{avatarText}</span><span className="admin-user-copy"><strong>{displayName}</strong><small>{roleLabel}</small></span></button></div>
    </header>
    <main className="admin-content"><Outlet/></main>
