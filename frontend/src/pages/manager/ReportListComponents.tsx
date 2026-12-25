@@ -13,5 +13,5 @@ export function ReportPagination({ page, pages, busy, onPrevious, onNext }: {
 export function ReportTableState({ columns, error = false, children }: {
     columns: number; error?: boolean; children: ReactNode;
 }) {
-    return <tr><td colSpan={columns} className={error ? "management-error" : "management-empty"} style={error ? { padding: 48, textAlign: "center", color: "#c24141" } : { padding: 48, textAlign: "center" }}>{children}</td></tr>;
+    return <tr><td colSpan={columns} className={error ? "management-error" : "management-empty"} style={{ padding: "24px 16px", textAlign: "center", color: error ? "var(--ktc-danger)" : "var(--ktc-text-muted)", fontSize: 13 }}><span role={error ? "alert" : "status"}>{children}</span></td></tr>;
 }
