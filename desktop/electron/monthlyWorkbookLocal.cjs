@@ -1208,9 +1208,9 @@ function addSummary(workbook, payload, yearMonth) {
           addHours(sum, 'actual', actual);
           addHours(sum, 'deduction', deduction);
         }
-        sum.ok += item.ok || 0;
-        sum.ng += item.ng || 0;
-        sum.output += item.output || 0;
+        addHours(sum, 'ok', item.ok);
+        addHours(sum, 'ng', item.ng);
+        addHours(sum, 'output', item.output);
       } else if (code === 'XLBV' || code === 'SX3') {
         // A missing approved value is not zero. An unresolved XLBV mapping
         // invalidates the whole monthly projection, including its time totals.

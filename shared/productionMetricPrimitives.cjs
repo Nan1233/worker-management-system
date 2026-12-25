@@ -238,11 +238,13 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     const rawMachineHours = asNumber(line.machine_time_hours);
     if (rawMachineHours === null || rawMachineHours < 0) validLineHours = false;
     const machineHours = positiveHours(line.machine_time_hours);
+    const hasSavedActualHours = line.actual_time_hours != null && String(line.actual_time_hours).trim() !== '';
+    const savedActualHours = asNumber(line.actual_time_hours);
     const rawLineDeductions = parseJsonArray(line.deductions).length
       ? parseJsonArray(line.deductions) : parseJsonArray(line.deductions_json);
     const lineDeductions = positiveDetails(rawLineDeductions);
     if (rawLineDeductions.some(item => asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
-    const usesReportFallback = allowReportFallback && !rawLineDeductions.length;
+    const usesReportFallback = allowReportFallback && !hasSavedActualHours && !rawLineDeductions.length;
     if (usesReportFallback && rawReportDeductions.some(item =>
       asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
     const reportLineDeductions = lineDeductions.length
@@ -252,14 +254,14 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     const fallbackHours = Math.max(
       positiveHours(line.deduction_time_hours),
       positiveHours(line.adjustment_minutes) / 60,
-      allowReportFallback && !reportLineDeductions.length ? positiveHours(report.deduction_time) : 0
+      usesReportFallback && !reportLineDeductions.length ? positiveHours(report.deduction_time) : 0
     );
     // Detailed hours and stored line hours are alternative representations
     // of the same physical deduction, not mutually exclusive sources.
     // Match the canonical backend accounting maximum; never discard a larger
     // explicit deduction when detail rows also exist.
     const deductionHours = Math.max(detailHours, fallbackHours);
-    if (allowReportFallback && !reportLineDeductions.length
+    if (usesReportFallback && !reportLineDeductions.length
       && report.deduction_time !== null && report.deduction_time !== undefined
       && String(report.deduction_time).trim() !== ''
       && (asNumber(report.deduction_time) === null || asNumber(report.deduction_time) < 0)) validLineHours = false;
@@ -269,7 +271,8 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
         && (asNumber(value) === null || asNumber(value) < 0)) validLineHours = false;
     }
     if (deductionHours > machineHours) validLineHours = false;
-    const workedHours = Math.max(0, machineHours - deductionHours);
+    if (hasSavedActualHours && (savedActualHours === null || savedActualHours < 0 || savedActualHours > machineHours)) validLineHours = false;
+    const workedHours = hasSavedActualHours ? (savedActualHours ?? 0) : Math.max(0, machineHours - deductionHours);
 
     const rawOk = asNumber(line.ok_quantity);
     const rawNg = asNumber(line.ng_quantity);
