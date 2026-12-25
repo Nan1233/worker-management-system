@@ -28,18 +28,20 @@ async function validateProcessAssignment(connection, actor, processIds, required
 }
 
 async function replaceProcessAssignments(connection, role, userId, workerId, processIds) {
+  // Serialize replacement even when the target has no assignment rows yet.
+  await connection.query('SELECT id FROM users WHERE id=? FOR UPDATE', [userId]);
   if (role === 'worker') {
     await connection.query('DELETE FROM worker_processes WHERE worker_id=?', [workerId]);
     if (processIds.length) {
-      await connection.query('INSERT INTO worker_processes (worker_id,process_id) VALUES ?',
-        [processIds.map((processId) => [workerId, processId])]);
+      await connection.query('INSERT INTO worker_processes (worker_id,process_id) VALUES ' + processIds.map(() => '(?,?)').join(','),
+        processIds.flatMap((processId) => [workerId, processId]));
     }
     return;
   }
   await connection.query('DELETE FROM manager_processes WHERE manager_id=?', [userId]);
   if (processIds.length) {
-    await connection.query('INSERT INTO manager_processes (manager_id,process_id) VALUES ?',
-      [processIds.map((processId) => [userId, processId])]);
+    await connection.query('INSERT INTO manager_processes (manager_id,process_id) VALUES ' + processIds.map(() => '(?,?)').join(','),
+      processIds.flatMap((processId) => [userId, processId]));
   }
 }
 

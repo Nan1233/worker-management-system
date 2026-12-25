@@ -26,7 +26,7 @@ export default function ApprovedReports() {
     const [reportImportPreview, setReportImportPreview] = useState<{ filePath?: string; fileName?: string; detected: number; creates?: number; updates?: number } | null>(null);
     const [reportImportStatus, setReportImportStatus] = useState<{ tone: "success" | "warning" | "error"; message: string } | null>(null);
     const [reportImportBusy, setReportImportBusy] = useState(false);
-    const [counts, setCounts] = useState({ day: 0, week: 0, month: 0, year: 0 });
+    const [counts, setCounts] = useState<{ day: number | null; week: number | null; month: number | null; year: number | null }>({ day: null, week: null, month: null, year: null });
     const [detail, setDetail] = useState<ProductionReport | null>(null); const [detailLoading, setDetailLoading] = useState(false); const [detailError, setDetailError] = useState("");
 
     const reportLoadSeqRef = useRef(0);
@@ -78,20 +78,19 @@ export default function ApprovedReports() {
     // separate from paged rows to avoid four redundant API calls per page turn.
     useEffect(() => {
         let cancelled = false;
+        setCounts({ day: null, week: null, month: null, year: null });
         const ranges = (["day", "week", "month", "year"] as const).map(type => rangeFor(date, type));
         void Promise.allSettled(ranges.map(x => getApprovedReports({
             dateFrom: x.dateFrom, dateTo: x.dateTo,
             processName: process || undefined, shift: shift || undefined,
-            search: searchQuery || undefined, page: 1, pageSize: 1, includeMeta: false,
+            search: searchQuery || undefined, page: 1, pageSize: 1, includeMeta: false, countOnly: true,
         }))).then(values => {
             if (cancelled) return;
-            setCounts(previous => {
-                const count = (index: number, fallback: number) => {
-                    const result = values[index];
-                    return result.status === "fulfilled" ? (result.value.pagination?.total || 0) : fallback;
-                };
-                return { day: count(0, previous.day), week: count(1, previous.week), month: count(2, previous.month), year: count(3, previous.year) };
-            });
+            const count = (index: number) => {
+                const result = values[index];
+                return result.status === "fulfilled" ? (result.value.pagination?.total ?? null) : null;
+            };
+            setCounts({ day: count(0), week: count(1), month: count(2), year: count(3) });
         });
         return () => { cancelled = true; };
     }, [date, process, shift, searchQuery]);
@@ -233,7 +232,7 @@ export default function ApprovedReports() {
                 {reportImportPreview && Number(reportImportPreview.detected || 0) > 0 && <button type="button" onClick={() => void applyExcelImport()} disabled={reportImportBusy}>Xác nhận import</button>}
                 {reportImportStatus && <p role="status" aria-live="polite" data-tone={reportImportStatus.tone} className={reportImportStatus.tone === "warning" ? "warning" : reportImportStatus.tone} style={{ flexBasis: "100%", margin: 0 }}>{reportImportStatus.message}</p>}
             </section>
-            <div className="pending-kpis" style={{ display: "grid", gap: 12, marginTop: 12 }}>{[["Hôm nay", counts.day, "kpi-orange", "day"], ["Tuần này", counts.week, "kpi-slate", "week"], ["Tháng này", counts.month, "", "month"], ["Năm này", counts.year, "", "year"]].map(([label, value, tone, type]) => <button key={String(label)} type="button" className={`pending-kpi ${tone}`} onClick={() => quick(type as "day" | "week" | "month" | "year")} style={{ border: "1px solid #dbe6f2", borderRadius: 10, padding: "12px 14px", background: tone === "kpi-orange" ? "#fff8ef" : tone === "kpi-slate" ? "#f7f9fc" : "#fff", textAlign: "left" }}><span>{label}</span><strong>{value}</strong><small>Báo cáo đã duyệt · Bấm để xem</small></button>)}</div>
+            <div className="pending-kpis" style={{ display: "grid", gap: 12, marginTop: 12 }}>{[["Hôm nay", counts.day, "kpi-orange", "day"], ["Tuần này", counts.week, "kpi-slate", "week"], ["Tháng này", counts.month, "", "month"], ["Năm này", counts.year, "", "year"]].map(([label, value, tone, type]) => <button key={String(label)} type="button" className={`pending-kpi ${tone}`} onClick={() => quick(type as "day" | "week" | "month" | "year")} style={{ border: "1px solid #dbe6f2", borderRadius: 10, padding: "12px 14px", background: tone === "kpi-orange" ? "#fff8ef" : tone === "kpi-slate" ? "#f7f9fc" : "#fff", textAlign: "left" }}><span>{label}</span><strong>{value ?? "—"}</strong><small>Báo cáo đã duyệt · Bấm để xem</small></button>)}</div>
             <div className={`pending-workspace ${detail ? "" : "list-only"}`} style={{ marginTop: 12 }}>
                 <section className="pending-list-card">
                     <div className="pending-list-tabs"><button type="button" className="pending-list-tab active">Danh sách đã duyệt <span className="tab-badge" style={{ background: "#e8f8f0", color: "#159266" }}>{total}</span></button></div>

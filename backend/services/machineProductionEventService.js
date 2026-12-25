@@ -1,8 +1,9 @@
+const { invalidateDashboardCache } = require('./dashboardSummaryCache');
 const getDb = () => require('../config/db');
 const getAuditService = () => require('./auditService');
 const { createStandardResolver } = require('./standardResolutionService');
 const { calculateProductionOutput } = require('../../shared/productionOutput.cjs');
-const { canonicalMachineNumber, GC_SHARED_MACHINE_NUMBERS, getGcMachineRule } = require('./factoryMachineRuleService');
+const { getGcMachineRule } = require('./factoryMachineRuleService');
 const { assertProcessScope } = require('./processAuthorizationService');
 const { storedStandardSource } = require('../utils/standardSourceCode');
 
@@ -56,9 +57,9 @@ function nonNegativeInteger(value, field) {
   return number;
 }
 
-function isSharedEventManaged(processCode, machineCode) {
+function isSharedEventManaged(processCode, machineCode, machine = null) {
   return String(processCode || '').trim().toUpperCase() === 'GC'
-    && GC_SHARED_MACHINE_NUMBERS.includes(canonicalMachineNumber(machineCode));
+    && Number(machine?.max_workers_per_machine) === 2;
 }
 
 function q(executor, sql, params = []) {
@@ -95,7 +96,7 @@ async function loadEventContext(executor, { processId, machineId = null, machine
       [Number(processId), mId, mId, mCode, mCode]);
   if (machineRows.length !== 1) throw eventError(422, 'MACHINE_NOT_FOUND', 'Máy không tồn tại hoặc không thuộc công đoạn');
   const machine = machineRows[0];
-  if (!isSharedEventManaged(process.process_code, machine.machine_code)) {
+  if (!isSharedEventManaged(process.process_code, machine.machine_code, machine)) {
     throw eventError(422, 'MACHINE_EVENT_NOT_REQUIRED', 'Máy này không thuộc nhóm shared-machine event-managed');
   }
   const resolver = createStandardResolver({ query: (sql, params=[]) => q(executor, sql, params) });
@@ -174,32 +175,59 @@ async function loadEvent(executor, id, { lock = false } = {}) {
   return rows[0];
 }
 
-async function linkTempLines(executor, event, tempLineIds = []) {
-  const ids = [...new Set((Array.isArray(tempLineIds) ? tempLineIds : []).map(Number).filter((id)=>Number.isInteger(id)&&id>0))];
+async function lockTempLines(executor, tempLineIds = []) {
+  const ids = [...new Set((Array.isArray(tempLineIds) ? tempLineIds : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
   if (!ids.length) return [];
-  const placeholders = ids.map(()=>'?').join(',');
+  const placeholders = ids.map(() => '?').join(',');
   const rows = await q(executor, `SELECT ml.id, ml.machine_event_id, ml.machine_id, ml.machine_code, ml.product_code,
-       r.id report_id, r.worker_id, r.process_id, r.work_date, r.shift, r.status
-     FROM production_temp_machine_lines ml JOIN production_reports_temp r ON r.id=ml.temp_report_id
-     WHERE ml.id IN (${placeholders}) FOR UPDATE`, ids);
+       r.id report_id, r.worker_id, r.process_id, r.work_date, r.shift, r.status,
+       p.process_code, r.extra_data
+     FROM production_temp_machine_lines ml
+     JOIN production_reports_temp r ON r.id=ml.temp_report_id
+     LEFT JOIN processes p ON p.id=r.process_id
+     WHERE ml.id IN (${placeholders}) ORDER BY ml.id FOR UPDATE`, ids);
   if (rows.length !== ids.length) throw eventError(422, 'MACHINE_LINE_NOT_FOUND', 'Có dòng máy chờ duyệt không tồn tại');
+  const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+  if (rows.some(row => !row.process_code
+    || String(row.process_code).trim().toUpperCase() === 'XLBV'
+    || Object.prototype.hasOwnProperty.call(parseExtraData(row.extra_data, true), 'xlbv_mapping_v1'))) {
+    throw eventError(422, 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN', 'Không liên kết production event vào báo cáo XLBV hoặc báo cáo không xác định công đoạn');
+  }
+  return rows;
+}
+
+function assertTempLinesMatchEvent(rows, event) {
   for (const row of rows) {
-    const same = Number(row.process_id)===Number(event.process_id)
-      && String(row.machine_code||'').trim().toUpperCase()===String(event.machine_code||'').trim().toUpperCase()
-      && String(row.product_code||'').trim().toUpperCase()===String(event.product_code||'').trim().toUpperCase()
-      && isoDate(row.work_date)===isoDate(event.work_date)
-      && String(row.shift||'').trim().toUpperCase()===String(event.shift||'').trim().toUpperCase();
+    const same = Number(row.process_id) === Number(event.process_id)
+      && String(row.machine_code || '').trim().toUpperCase() === String(event.machine_code || '').trim().toUpperCase()
+      && String(row.product_code || '').trim().toUpperCase() === String(event.product_code || '').trim().toUpperCase()
+      && isoDate(row.work_date) === isoDate(event.work_date)
+      && String(row.shift || '').trim().toUpperCase() === String(event.shift || '').trim().toUpperCase();
     if (!same) throw eventError(422, 'MACHINE_EVENT_DIMENSION_MISMATCH', `Dòng máy #${row.id} không khớp công đoạn/máy/sản phẩm/ngày/ca của event`);
-    // A worker line is participation in ONE physical run. Never silently move it
-    // to another event (including during concurrent create/link retries).
+  }
+}
+
+async function attachLockedTempLines(executor, event, rows) {
+  if (!rows.length) return;
+  for (const row of rows) {
     const linkedId = Number(row.machine_event_id) || 0;
     if (linkedId && linkedId !== Number(event.id)) {
       throw eventError(409, 'MACHINE_LINE_ALREADY_LINKED', `Dòng máy #${row.id} đã liên kết production event #${linkedId}`);
     }
+    if (!linkedId && ['approved', 'deleted', 'rejected'].includes(String(row.status).toLowerCase())) {
+      throw eventError(409, 'MACHINE_LINE_NOT_PENDING', `Dòng máy #${row.id} không còn chờ duyệt`);
+    }
   }
+  const ids = rows.map(row => Number(row.id));
+  const placeholders = ids.map(() => '?').join(',');
   await q(executor, `UPDATE production_temp_machine_lines SET machine_event_id=? WHERE id IN (${placeholders})`, [Number(event.id), ...ids]);
   await assertParticipantLimit(executor, event);
-  return rows;
+}
+
+async function linkTempLines(executor, event, tempLineIds) {
+  const rows = await lockTempLines(executor, tempLineIds);
+  assertTempLinesMatchEvent(rows, event);
+  await attachLockedTempLines(executor, event, rows);
 }
 
 function calculateEventPhysical({ physicalOkQuantity, defects, machineTimeHours, standardOutput }) {
@@ -211,15 +239,17 @@ function calculateEventPhysical({ physicalOkQuantity, defects, machineTimeHours,
     physicalNgQuantity: output.totalNg,
     physicalCountedOutput: output.actualOutput,
     physicalTotalOutput: ok + output.totalNg,
+    // Legacy required schema field records the policy actually used for NEW
+    // physical truth. KQD is included by calculateProductionOutput; this is
+    // not a master-data flag or a fallback for an unknown historical value.
+    excludeKqdFromTtSnapshot: 0,
     machineTimeHours: positiveHours(machineTimeHours),
     maximumOutput: Number(standardOutput) * positiveHours(machineTimeHours)
   };
 }
 
-// One physical snapshot per GC machine/product/date/shift. Lock the machine row
-// before looking for an existing event so concurrent requests on different
-// workers cannot each insert the same physical output. This is a locking read:
-// an earlier consistent-read snapshot must not hide a just-committed event.
+// Legacy standalone requests have no pending line to identify a physical run.
+// Retain their dimension guard and serialize the check under the machine lock.
 async function assertUniquePhysicalEvent(executor, { processId, machineId, productCode, workDate, shift, excludeEventId = 0 }) {
   await q(executor, 'SELECT id FROM machines WHERE id=? FOR UPDATE', [Number(machineId)]);
   const rows = await q(executor, `SELECT id FROM machine_production_events
@@ -237,29 +267,74 @@ async function assertUniquePhysicalEvent(executor, { processId, machineId, produ
   }
 }
 
+// Physical deduction belongs to the authorized event writer, never to a participant.
+const {netHours:gcNetHours,updatePhysicalDeduction}=require('../models/gcAccountingModel');
+function explicitPhysicalDeduction(data) {
+  return Object.prototype.hasOwnProperty.call(data||{},'physical_deduction_hours');
+}
 async function createEvent({ actor, data, req = null }) {
   const connection = await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try {
     await connection.beginTransaction();
     const workDate = isoDate(data.work_date);
     const shift = normalizeShift(data.shift);
     const ctx = await loadEventContext(connection, { processId:data.process_id, machineId:data.machine_id, machineCode:data.machine_code, productCode:data.product_code, workDate });
     await assertActorProcessScope(connection, actor, ctx.process.id);
-    await assertUniquePhysicalEvent(connection, { processId: ctx.process.id, machineId: ctx.machine.id, productCode: ctx.resolved.productCode, workDate, shift });
+    const requestedLines = data.temp_machine_line_ids;
+    if (requestedLines != null && (!Array.isArray(requestedLines)
+      || requestedLines.some(id => !Number.isSafeInteger(Number(id)) || Number(id) <= 0))) {
+      throw eventError(422, 'MACHINE_LINE_IDS_INVALID', 'ID dòng máy phải là số nguyên dương');
+    }
+    let lines = [];
+    if (requestedLines?.length) {
+      lines = await lockTempLines(connection, requestedLines);
+      assertTempLinesMatchEvent(lines, {
+        process_id: ctx.process.id, machine_code: ctx.machine.machine_code,
+        product_code: ctx.resolved.productCode, work_date: workDate, shift
+      });
+      // The locked pending line carries the run identity even when a product repeats.
+      const linkedIds = new Set(lines.map(line => Number(line.machine_event_id) || 0));
+      if (!(linkedIds.size === 1 && linkedIds.has(0))) {
+        if (linkedIds.size !== 1) {
+          throw eventError(409, 'MACHINE_LINE_ALREADY_LINKED', 'Các dòng máy đã liên kết event khác nhau hoặc chỉ liên kết một phần');
+        }
+        const [eventId] = linkedIds;
+        if(explicitPhysicalDeduction(data)){
+          const existing=await loadEvent(connection,eventId,{lock:true});
+          const requested=data.physical_deduction_hours;
+          gcNetHours(existing.machine_time_hours,requested,99999999.9999);
+          if((existing.physical_deduction_hours==null)!==(requested===null) ||
+             (requested!==null && Number(existing.physical_deduction_hours)!==Number(requested)))
+            throw eventError(409,'MACHINE_EVENT_VERSION_CONFLICT','Khấu trừ event đã tồn tại; hãy sửa qua phiên bản event');
+        }
+        commitAttempted = true;
+    await connection.commit();
+        return readCommittedEvent(eventId, actor);
+      }
+    } else {
+      await assertUniquePhysicalEvent(connection, { processId: ctx.process.id, machineId: ctx.machine.id, productCode: ctx.resolved.productCode, workDate, shift });
+    }
     const defects = await authoritativeDefects(connection, ctx.process.id, data.defects);
     const calc = calculateEventPhysical({ physicalOkQuantity:data.physical_ok_quantity, defects, machineTimeHours:data.machine_time_hours, standardOutput:ctx.resolved.standardOutput });
+    const physicalDeduction=explicitPhysicalDeduction(data)?data.physical_deduction_hours:null;
+    if(Number(ctx.process.id)===1)gcNetHours(calc.machineTimeHours,physicalDeduction,99999999.9999);
+    else if(explicitPhysicalDeduction(data))throw eventError(422,'GC_EVENT_SCOPE_INVALID','Khấu trừ vật lý này chỉ áp dụng Gia công');
     const [insert] = await connection.query(`INSERT INTO machine_production_events
       (process_id,machine_id,machine_code,product_code,work_date,shift,physical_ok_quantity,physical_ng_quantity,
        physical_counted_output,physical_total_output,machine_time_hours,maximum_output,standard_output,standard_version_id,
-       machine_standard_id,standard_source,status,created_by,updated_by)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`, [
+       machine_standard_id,standard_source,exclude_kqd_from_tt_snapshot,status,created_by,updated_by)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)`, [
       ctx.process.id,ctx.machine.id,ctx.machine.machine_code,ctx.resolved.productCode,workDate,shift,
       calc.physicalOkQuantity,calc.physicalNgQuantity,calc.physicalCountedOutput,calc.physicalTotalOutput,calc.machineTimeHours,calc.maximumOutput,
       ctx.resolved.standardOutput,ctx.resolved.standardVersionId,ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),
-      Number(actor.id),Number(actor.id)
+      calc.excludeKqdFromTtSnapshot,Number(actor.id),Number(actor.id)
     ]);
+    if(Number(ctx.process.id)===1 && explicitPhysicalDeduction(data))
+      await updatePhysicalDeduction(connection,Number(insert.insertId),physicalDeduction);
     const event = await loadEvent(connection, insert.insertId, { lock:true });
-    await linkTempLines(connection, event, data.temp_machine_line_ids || []);
+    await attachLockedTempLines(connection, event, lines);
     const participants = await participantRows(connection, event.id);
     const participantIds = new Set(participants.map((row)=>Number(row.worker_id)));
     for (const defect of defects) {
@@ -268,11 +343,28 @@ async function createEvent({ actor, data, req = null }) {
         VALUES(?,?,?,?,?,?)`, [event.id,defect.defect_type_id,defect.defect_code,defect.defect_name,defect.quantity,defect.responsible_worker_id]);
     }
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_CREATED',entityType:'machine_production_event',entityId:event.id,
-      description:`Tạo production event máy ${event.machine_code} / ${event.product_code}`,metadata:{physical_counted_output:calc.physicalCountedOutput,participant_count:new Set(participants.map((r)=>Number(r.worker_id))).size},req }, connection);
+      description:`Tạo production event máy ${event.machine_code} / ${event.product_code}`,metadata:{physical_counted_output:calc.physicalCountedOutput,...(Number(ctx.process.id)===1?{physical_deduction_hours:physicalDeduction}:{}),participant_count:new Set(participants.map((r)=>Number(r.worker_id))).size},req }, connection);
+    commitAttempted = true;
     await connection.commit();
-    return getEvent(event.id, actor);
-  } catch (error) { await rollbackEventTransaction(connection, error); throw error; }
-  finally { connection.release(); }
+    try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }
+    return readCommittedEvent(event.id, actor);
+  } catch (error) { if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error; }
+  finally { if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release(); }
 }
 
 function assertExpectedEventVersion(event, expectedUpdatedAt) {
@@ -284,7 +376,7 @@ function assertExpectedEventVersion(event, expectedUpdatedAt) {
   const parse = (value) => {
     if (value instanceof Date) return value.getTime();
     const raw = String(value || '').trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:?\\d{2})?$/.test(raw)) return NaN;
+    if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?$/.test(raw)) return NaN;
     const iso = raw.replace(' ', 'T');
     return Date.parse(/(?:Z|[+-]\\d{2}:?\\d{2})$/.test(iso) ? iso : iso + 'Z');
   };
@@ -297,6 +389,8 @@ function assertExpectedEventVersion(event, expectedUpdatedAt) {
 
 async function updateEvent({ id, actor, patch, req = null }) {
   const connection=await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try {
     await connection.beginTransaction();
     const before = await loadEvent(connection, id, {lock:true});
@@ -316,33 +410,77 @@ async function updateEvent({ id, actor, patch, req = null }) {
       ? await authoritativeDefects(connection,ctx.process.id,patch.defects)
       : await q(connection,`SELECT defect_type_id,defect_code,defect_name,quantity,responsible_worker_id FROM machine_production_event_defects WHERE machine_event_id=? ORDER BY id`,[before.id]);
     const calc=calculateEventPhysical({physicalOkQuantity:resulting.physical_ok_quantity,defects,machineTimeHours:resulting.machine_time_hours,standardOutput:ctx.resolved.standardOutput});
+    const physicalDeduction=explicitPhysicalDeduction(patch)?patch.physical_deduction_hours:(before.physical_deduction_hours??null);
+    if(Number(ctx.process.id)===1)gcNetHours(calc.machineTimeHours,physicalDeduction,99999999.9999);
+    else if(explicitPhysicalDeduction(patch))throw eventError(422,'GC_EVENT_SCOPE_INVALID','Khấu trừ vật lý này chỉ áp dụng Gia công');
     if(linked.length){const participantIds=new Set(linked.map((r)=>Number(r.worker_id)));for(const d of defects)if(!participantIds.has(Number(d.responsible_worker_id)))throw eventError(422,'DEFECT_WORKER_NOT_PARTICIPANT','Công nhân chịu trách nhiệm NG phải tham gia event');}
+    // Some schemas store timestamps at second precision. Advance the version
+    // even when two saves arrive within the same second.
     await connection.query(`UPDATE machine_production_events SET process_id=?,machine_id=?,machine_code=?,product_code=?,work_date=?,shift=?,
       physical_ok_quantity=?,physical_ng_quantity=?,physical_counted_output=?,physical_total_output=?,machine_time_hours=?,maximum_output=?,
-      standard_output=?,standard_version_id=?,machine_standard_id=?,standard_source=?,updated_by=?,updated_at=NOW() WHERE id=?`,[
+      standard_output=?,standard_version_id=?,machine_standard_id=?,standard_source=?,updated_by=?,updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND) WHERE id=?`,[
       ctx.process.id,ctx.machine.id,ctx.machine.machine_code,ctx.resolved.productCode,isoDate(resulting.work_date),normalizeShift(resulting.shift),calc.physicalOkQuantity,calc.physicalNgQuantity,
       calc.physicalCountedOutput,calc.physicalTotalOutput,calc.machineTimeHours,calc.maximumOutput,ctx.resolved.standardOutput,ctx.resolved.standardVersionId,
       ctx.resolved.machineStandardId,storedStandardSource(ctx.resolved.source),Number(actor.id),before.id]);
+    if(Number(ctx.process.id)===1 && explicitPhysicalDeduction(patch))
+      await updatePhysicalDeduction(connection,Number(before.id),physicalDeduction);
     if(Object.prototype.hasOwnProperty.call(patch||{},'defects')){
       await connection.query('DELETE FROM machine_production_event_defects WHERE machine_event_id=?',[before.id]);
       for(const d of defects) await connection.query(`INSERT INTO machine_production_event_defects(machine_event_id,defect_type_id,defect_code,defect_name,quantity,responsible_worker_id) VALUES(?,?,?,?,?,?)`,[before.id,d.defect_type_id,d.defect_code,d.defect_name,d.quantity,d.responsible_worker_id]);
     }
-    await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_UPDATED',entityType:'machine_production_event',entityId:before.id,description:`Cập nhật production event #${before.id}`,metadata:{physical_counted_output:calc.physicalCountedOutput},req},connection);
+    await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_UPDATED',entityType:'machine_production_event',entityId:before.id,description:`Cập nhật production event #${before.id}`,metadata:{physical_counted_output:calc.physicalCountedOutput,...(Number(ctx.process.id)===1?{reason:typeof patch.reason==='string'?patch.reason.trim().slice(0,500):null,previous_physical_deduction_hours:before.physical_deduction_hours??null,physical_deduction_hours:physicalDeduction}:{})},req},connection);
+    commitAttempted = true;
     await connection.commit();
-    return getEvent(before.id,actor);
-  }catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
+    try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }
+    return readCommittedEvent(before.id,actor);
+  }catch(error){if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error;}finally{if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release();}
 }
 
 async function linkParticipants({ id, actor, tempMachineLineIds, req = null }) {
   const connection=await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try{await connection.beginTransaction();const event=await loadEvent(connection,id,{lock:true});await assertActorProcessScope(connection,actor,event.process_id);await linkTempLines(connection,event,tempMachineLineIds);
     await assertEventDefectWorkers(connection,event.id);
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_PARTICIPANTS_LINKED',entityType:'machine_production_event',entityId:event.id,description:`Liên kết participant cho event #${event.id}`,metadata:{temp_machine_line_ids:tempMachineLineIds},req},connection);
-    await connection.commit();return getEvent(event.id,actor);}catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
+    commitAttempted = true;
+    await connection.commit();try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }return readCommittedEvent(event.id,actor);}catch(error){if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error;}finally{if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release();}
 }
 
 async function approveEvent({ id, actor, req = null }) {
   const connection=await getDb().promise().getConnection();
+  let commitAttempted = false;
+  let discardConnection = false;
   try{await connection.beginTransaction();const event=await loadEvent(connection,id,{lock:true});await assertActorProcessScope(connection,actor,event.process_id);
     // FOR UPDATE serializes approvals of the same physical event. A second
     // approval must not write another transition or audit an additional run.
@@ -355,12 +493,39 @@ async function approveEvent({ id, actor, req = null }) {
     const defectRows=await q(connection,'SELECT quantity FROM machine_production_event_defects WHERE machine_event_id=?',[event.id]);
     const defectTotal=defectRows.reduce((s,r)=>s+Number(r.quantity||0),0);
     if(defectTotal!==Number(event.physical_ng_quantity||0)) throw eventError(422,'MACHINE_EVENT_DEFECT_TOTAL_MISMATCH','Tổng NG event không khớp chi tiết NG');
-    const [transition] = await connection.query(`UPDATE machine_production_events SET status='approved',updated_by=?,updated_at=NOW() WHERE id=? AND status='pending'`,[Number(actor.id),event.id]);
+    const [transition] = await connection.query(`UPDATE machine_production_events SET status='approved',updated_by=?,updated_at=GREATEST(NOW(), updated_at + INTERVAL 1 SECOND) WHERE id=? AND status='pending'`,[Number(actor.id),event.id]);
     if (Number(transition.affectedRows) !== 1) {
       throw eventError(409, 'MACHINE_EVENT_ALREADY_REVIEWED', 'Production event đã được duyệt đồng thời');
     }
     await getAuditService().logActivity({userId:actor.id,action:'MACHINE_EVENT_APPROVED',entityType:'machine_production_event',entityId:event.id,description:`Duyệt production event #${event.id}`,metadata:{participant_count:participantInfo.workerIds.length},req},connection);
-    await connection.commit();return getEvent(event.id,actor);}catch(error){await rollbackEventTransaction(connection, error);throw error;}finally{connection.release();}
+    commitAttempted = true;
+    await connection.commit();try { invalidateDashboardCache(); } catch (error) { console.error('MACHINE_EVENT_POST_COMMIT_CACHE_FAILED', error); }return readCommittedEvent(event.id,actor);}catch(error){if (commitAttempted) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_COMMIT_OUTCOME_UNKNOWN', 'Chưa xác nhận được kết quả COMMIT event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    await rollbackEventTransaction(connection, error);
+    if (error.rollbackFailed) {
+      discardConnection = true;
+      const conflict = eventError(409, 'MACHINE_EVENT_ROLLBACK_UNCONFIRMED', 'Chưa xác nhận được ROLLBACK event; hãy kiểm tra trạng thái trước khi thử lại.');
+      conflict.cause = error;
+      throw conflict;
+    }
+    throw error;}finally{if (discardConnection || connection.__ktcTransactionOutcomeUnknown) {
+      if (typeof connection.destroy === 'function') connection.destroy();
+    } else connection.release();}
+}
+
+// Readback is deliberately outside the transaction error path (returned promise).
+async function readCommittedEvent(id, actor) {
+  try {
+    return await getEvent(id, actor);
+  } catch (error) {
+    const conflict = eventError(409, 'MACHINE_EVENT_COMMITTED_READ_FAILED', 'Event đã COMMIT nhưng chưa tải lại được; hãy tải lại dữ liệu, không gửi lại thao tác.', { event_id: id, committed: true });
+    conflict.cause = error;
+    throw conflict;
+  }
 }
 
 async function getEvent(id, actor) {
@@ -413,8 +578,16 @@ async function prepareApprovedEventContext(executor,{report,lines}){
     const processRows=await q(executor,'SELECT process_code FROM processes WHERE id=? LIMIT 1',[Number(report.process_id)]);
     context.processCode=processRows[0]?.process_code;
   }
+  const machineCodes=[...new Set((lines||[]).map(line=>String(line.machine_code||'').trim().toUpperCase()).filter(Boolean))];
+  // Approval's machine-line read joins the master capacity in the same DB round trip.
+  // Keep the fallback for callers with preloaded/legacy line objects that lack it.
+  const linesCarryCapacity=(lines||[]).every(line=>Object.prototype.hasOwnProperty.call(line,'max_workers_per_machine'));
+  const machines=linesCarryCapacity
+    ? (lines||[]).map(line=>({machine_code:line.machine_code,max_workers_per_machine:line.max_workers_per_machine}))
+    : (machineCodes.length ? await q(executor,`SELECT machine_code,max_workers_per_machine FROM machines WHERE process_id=? AND UPPER(TRIM(machine_code)) IN (${machineCodes.map(()=>'?').join(',')})`,[Number(report.process_id),...machineCodes]) : []);
+  context.machineByCode=new Map((machines||[]).map(row=>[String(row.machine_code).trim().toUpperCase(),row]));
   const linkedIds=[...new Set((lines||[])
-    .filter((line)=>isSharedEventManaged(context.processCode,line.machine_code))
+    .filter((line)=>isSharedEventManaged(context.processCode,line.machine_code,context.machineByCode.get(String(line.machine_code||'').trim().toUpperCase())))
     .map((line)=>Number(line.machine_event_id))
     .filter((id)=>Number.isInteger(id)&&id>0))];
   if(linkedIds.length){
@@ -426,6 +599,17 @@ async function prepareApprovedEventContext(executor,{report,lines}){
   return context;
 }
 
+async function lockUnclaimedApprovedEvent(executor, eventId) {
+  // Lock the event and use current reads for both claims. Reusing the
+  // candidate snapshot can miss a concurrent approval of an unlinked run.
+  const [locked] = await q(executor, `SELECT e.id,
+    (EXISTS (SELECT 1 FROM production_temp_machine_lines t WHERE t.machine_event_id=e.id LIMIT 1 FOR UPDATE)
+      OR EXISTS (SELECT 1 FROM production_report_machine_lines a WHERE a.machine_event_id=e.id LIMIT 1 FOR UPDATE)) AS has_participants
+    FROM machine_production_events e
+    WHERE e.id=? AND e.status='approved' FOR UPDATE`, [eventId]);
+  return Boolean(locked && !Number(locked.has_participants));
+}
+
 async function assertApprovedEventForTempLine(executor,{report,line,context=null}){
   let processCode;
   if(context&&context.processCode!==undefined) processCode=context.processCode;
@@ -433,7 +617,15 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
     const processRows=await q(executor,'SELECT process_code FROM processes WHERE id=? LIMIT 1',[Number(report.process_id)]);
     processCode=processRows[0]?.process_code;
   }
-  if(!isSharedEventManaged(processCode,line.machine_code)) return true;
+  const machine = context?.machineByCode?.get(String(line.machine_code||'').trim().toUpperCase())
+    || (await q(executor,`SELECT max_workers_per_machine FROM machines WHERE process_id=? AND (? IS NULL OR id=?) AND UPPER(TRIM(machine_code))=UPPER(TRIM(?)) LIMIT 1`,[Number(report.process_id),Number(line.machine_id)||null,Number(line.machine_id)||null,String(line.machine_code||'').trim()]))[0];
+  if(!isSharedEventManaged(processCode,line.machine_code,machine)) return true;
+  // A saved XLBV classification must never be relinked through a GC event,
+  // even if the report's process identity has drifted since submission.
+  const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+  if (Object.prototype.hasOwnProperty.call(parseExtraData(report.extra_data, true), 'xlbv_mapping_v1')) {
+    throw eventError(422, 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN', 'Báo cáo có mapping XLBV không được liên kết production event GC');
+  }
 
   const processId = Number(report.process_id);
   const machineId = Number(line.machine_id) || null;
@@ -463,6 +655,7 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
       && isoDate(candidate.work_date)===workDate
       && String(candidate.shift||'').trim().toUpperCase()===shift.toUpperCase();
     if (linkedMatches) event = candidate;
+    else throw eventError(422, 'MACHINE_EVENT_REQUIRED', 'Event đã liên kết phải được duyệt và khớp dòng máy worker');
   }
 
   if (!event) {
@@ -471,8 +664,10 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
     let rows;
     if (context && context.candidateRows) rows = context.candidateRows;
     else {
-      rows = await q(executor,`SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status
-      FROM machine_production_events
+      rows = await q(executor,`SELECT id,process_id,machine_id,machine_code,product_code,work_date,shift,status,
+        (EXISTS (SELECT 1 FROM production_temp_machine_lines t WHERE t.machine_event_id=e.id)
+          OR EXISTS (SELECT 1 FROM production_report_machine_lines a WHERE a.machine_event_id=e.id)) AS has_participants
+      FROM machine_production_events e
       WHERE status='approved'
         AND process_id=?
         AND work_date=?
@@ -503,9 +698,12 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
       });
     }
 
-    if (matchingRows.length === 1) {
-      event = matchingRows[0];
-      eventId = Number(event.id);
+    if (matchingRows.length === 1 && !Number(matchingRows[0].has_participants)) {
+      const candidate = matchingRows[0];
+      if (await lockUnclaimedApprovedEvent(executor, Number(candidate.id))) {
+        event = candidate;
+        eventId = Number(event.id);
+      }
     }
   }
 
@@ -539,4 +737,41 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
   return true;
 }
 
-module.exports={eventError,isSharedEventManaged,calculateEventPhysical,assertUniquePhysicalEvent,createEvent,updateEvent,linkParticipants,approveEvent,getEvent,listEvents,assertApprovedEventForTempLine,prepareApprovedEventContext,participantRows};
+
+ // Explicit event identity only. The worker submission caller already enforces
+ // report ownership/process authorization; this check never grants event-management rights.
+ async function validateGcSubmissionEvent({query,processId,workDate,shift,line,workerId=null,lock=false,excludeTempReportId=null,retainedExistingEvent=false}) {
+   const raw=line.machine_event_id;
+   if(raw==null)return null;
+   const id=Number(raw);
+   if((typeof raw!=='number'&&(typeof raw!=='string'||!/^\d+$/.test(raw)))||!Number.isSafeInteger(id)||id<=0)
+     throw eventError(422,'MACHINE_EVENT_INVALID','Định danh sự kiện máy không hợp lệ');
+   const rows=await query(`SELECT e.id,e.process_id,e.machine_id,e.machine_code,e.product_code,
+     DATE_FORMAT(e.work_date,'%Y-%m-%d') work_date,e.shift,e.status,m.max_workers_per_machine
+     FROM machine_production_events e JOIN machines m ON m.id=e.machine_id
+     WHERE e.id=? AND m.process_id=e.process_id AND m.status='active' ${lock?'FOR UPDATE':''}`,[id]);
+   const event=rows[0],code=value=>String(value??'').trim().toUpperCase();
+   if(rows.length!==1||!event||Number(event.process_id)!==Number(processId)||
+      Number(event.machine_id)!==Number(line.machine_id)||!Number(line.machine_id)||
+      code(event.machine_code)!==code(line.machine_code)||code(event.product_code)!==code(line.product_code)||
+      isoDate(event.work_date)!==isoDate(workDate)||!code(shift)||code(event.shift)!==code(shift)||
+      Number(event.max_workers_per_machine)!==2||(code(event.status)!=='PENDING'&&!(lock&&retainedExistingEvent&&excludeTempReportId!=null&&code(event.status)==='APPROVED')))
+     throw eventError(422,'MACHINE_EVENT_DIMENSION_MISMATCH','Sự kiện phải đang chờ duyệt, thuộc máy dùng chung và đúng công đoạn, sản phẩm, ngày, ca');
+   if(lock){
+     if(!Number.isSafeInteger(Number(workerId))||Number(workerId)<=0)throw eventError(422,'MACHINE_EVENT_INVALID','Thiếu công nhân tham gia');
+     const workers=new Set([Number(workerId)]);
+     for(const temp of [true,false]){
+       const table=temp?'production_reports_temp':'production_reports';
+       const child=temp?'production_temp_machine_lines':'production_report_machine_lines';
+       const fk=temp?'temp_report_id':'report_id';
+       const status=temp?"r.status NOT IN ('approved','deleted','rejected')":"r.status='approved'";
+       const participants=await query(`SELECT r.worker_id FROM ${child} l JOIN ${table} r ON r.id=l.${fk}
+         WHERE l.machine_event_id=? AND ${status} ${temp&&excludeTempReportId!=null?'AND r.id<>?':''} FOR UPDATE`,[id,...(temp&&excludeTempReportId!=null?[Number(excludeTempReportId)]:[])]);
+       for(const row of participants)workers.add(Number(row.worker_id));
+     }
+     if(workers.size>2)throw eventError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Sự kiện máy đã đủ công nhân');
+   }
+   return id;
+ }
+
+module.exports={validateGcSubmissionEvent,eventError,isSharedEventManaged,calculateEventPhysical,assertUniquePhysicalEvent,createEvent,updateEvent,linkParticipants,approveEvent,getEvent,listEvents,assertApprovedEventForTempLine,prepareApprovedEventContext,participantRows};

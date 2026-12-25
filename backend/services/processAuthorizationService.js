@@ -164,7 +164,7 @@ async function assertUserManagementScope(actor, target, options = {}) {
     target_role: targetRole,
     action: options.action || null
   });
-  if (role === 'lead' && options.requireAllAssignments === true) {
+  if (options.requireAllAssignments === true) {
     const outside = await rows(executor, `SELECT 1 FROM ${targetTable} target_scope
       WHERE target_scope.${targetField}=? AND NOT EXISTS (
         SELECT 1 FROM manager_processes actor_scope

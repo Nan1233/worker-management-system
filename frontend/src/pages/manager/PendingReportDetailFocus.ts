@@ -67,6 +67,15 @@ async function addDetailMetrics(detail: HTMLElement): Promise<void> {
     achievementCard.querySelector("strong")!.textContent = "---";
     return;
   }
+  const code = String(match.process_code || '').trim().toUpperCase();
+  if (code === 'MAI' || (!code && Number(match.process_id) === 2)) {
+    const nullable = (v: unknown) => v == null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+    const rate = nullable(match.standard_output), hours = nullable(match.actual_time), training = nullable(match.training_percent_snapshot), output = nullable(match.actual_output);
+    const plan = rate !== null && rate >= 0 && hours !== null && hours >= 0 && training !== null && training >= 0 && training <= 100 ? rate * hours * training / 100 : null;
+    const achievement = plan !== null && plan > 0 && output !== null && output >= 0 ? output / plan * 100 : null;
+    achievementCard.querySelector('strong')!.textContent = achievement === null ? '---' : `${achievement.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`;
+    return;
+  }
   const standardRate = Number(match.standard_output || 0);
   const actualTime = Number(match.actual_time || 0);
   const trainingValue = Number(match.training_percent_snapshot ?? match.training_percent ?? 100);

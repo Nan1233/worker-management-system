@@ -9,13 +9,14 @@ const MIN_REFRESH_GAP_MS = 5_000;
 export const NOTIFICATION_COUNT_CHANGED_EVENT = "ktc:notification-count-changed";
 
 function readCachedCount(): number {
-    const value = Number(sessionStorage.getItem("ktc_unread_notifications") || 0);
+    let value = 0;
+    try { value = Number(sessionStorage.getItem("ktc_unread_notifications") || 0); } catch { /* storage unavailable */ }
     return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
 }
 
 export function publishNotificationCount(count: number) {
     const normalized = Math.max(0, Math.trunc(Number(count) || 0));
-    sessionStorage.setItem("ktc_unread_notifications", String(normalized));
+    try { sessionStorage.setItem("ktc_unread_notifications", String(normalized)); } catch { /* still notify mounted views */ }
     window.dispatchEvent(new CustomEvent(NOTIFICATION_COUNT_CHANGED_EVENT, { detail: normalized }));
 }
 
@@ -46,6 +47,7 @@ export function useNotificationBadge(enabled = true) {
             const count = await getUnreadNotificationCount();
             if (mountedRef.current) publishNotificationCount(count);
         } catch (error: any) {
+            if (mountedRef.current) publishNotificationCount(0);
             // 401 có thể xuất hiện trong khoảnh khắc backend vừa deploy. Tạm dừng
             // badge để không tạo bão request; interceptor giữ và refresh phiên.
             const status = Number(error?.response?.status);

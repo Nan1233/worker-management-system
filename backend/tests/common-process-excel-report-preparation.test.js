@@ -24,3 +24,23 @@ test('dateKey preserves ISO calendar dates without UTC conversion', () => {
   assert.equal(dateKey('2026-11-10T23:59:00Z'), '2026-11-10');
   assert.equal(dateKey(''), '');
 });
+
+test('approved parent identities are deduplicated before GC line expansion', () => {
+  const first = { id: 12, process_code: 'GC', worker_code: '1234', work_date: '2026-12-20', machineLines: [
+    { id: 120, machine_code: 'C1', machine_time_hours: 3, ok_quantity: 4, ng_quantity: 0 }
+  ] };
+  const rows = prepareCommonProcessExcelReports([first, { ...first }]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]._gcMachineLineId, 120);
+});
+
+test('shared physical event is additive only on first row, never workers time', () => {
+  const event = { id: 30, machine_time_hours: 9, physical_deduction_hours: 2 };
+  const base = { process_code: 'GC', work_date: '2026-12-20', eventLines: [event], machineLines: [
+    { machine_event_id: 30, excel_machine_time_hours: 9, machine_time_hours: 3, ok_quantity: 1, ng_quantity: 0 }
+  ] };
+  const rows = prepareCommonProcessExcelReports([{ ...base, id: 1, worker_code: '1001' }, { ...base, id: 2, worker_code: '1002' }]);
+  assert.deepEqual(rows.map(r => r.excelExportTimes.totalHours), [3, 3]);
+  assert.deepEqual(rows.map(r => r._gcAggregatePhysicalHours), [9, 0]);
+  assert.deepEqual(rows.map(r => r._gcPhysicalEventDuplicate), [false, true]);
+});

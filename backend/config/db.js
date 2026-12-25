@@ -202,12 +202,13 @@ function createCloudflareConnection() {
   parsedUrl.searchParams.set("sslMode", "verify_identity");
   const conn = tidbConnect({ url: parsedUrl.toString() });
   let transaction = null;
+  let uncertainTransaction = false;
   let closed = false;
   let closePromise = null;
   let queryQueue = Promise.resolve();
 
   async function executeRaw(sql, params = []) {
-    if (closed) throw new Error("Database connection đã được đóng");
+    if (closed || uncertainTransaction) throw new Error("Database connection đã đóng hoặc transaction outcome chưa xác định");
     try {
       const control = String(sql || "").trim().replace(/;\s*$/, "").toUpperCase();
       if (["START TRANSACTION", "BEGIN", "COMMIT", "ROLLBACK"].includes(control)) {
@@ -238,7 +239,7 @@ function createCloudflareConnection() {
   }
 
   async function queryPromise(sql, params) {
-    if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng");
+    if (closed || closePromise || uncertainTransaction) throw new Error("Database connection đang đóng hoặc có transaction chưa xác định");
     if (!sql) throw new Error("SQL query rỗng");
     const run = () => executeRaw(sql, params);
     const current = queryQueue.then(run, run);
@@ -261,23 +262,27 @@ function createCloudflareConnection() {
     },
     // The HTTP driver applies the isolation level only on BEGIN (TiDB-Isolation-Level header).
     supportsBeginIsolation: true,
+    get __ktcTransactionOutcomeUnknown() { return uncertainTransaction; },
     async beginTransaction(optionsOrCallback, maybeCallback) {
       const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : maybeCallback;
       const options = optionsOrCallback && typeof optionsOrCallback === "object" ? optionsOrCallback : null;
       const isolation = options?.isolation === "READ COMMITTED" || options?.isolation === "REPEATABLE READ" ? options.isolation : null;
-      const promise = (async () => { if (closed || closePromise) throw new Error("Database connection đang đóng hoặc đã đóng"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { throw wrapCloudflareError(error, "BEGIN"); } })();
+      const promise = (async () => { if (closed || closePromise || uncertainTransaction) throw new Error("Database connection đang đóng hoặc có transaction chưa xác định"); if (transaction) throw new Error("Transaction đã được mở trên connection này"); try { transaction = await conn.begin(isolation ? { isolation } : undefined); } catch (error) { uncertainTransaction = true; throw wrapCloudflareError(error, "BEGIN"); } })();
       if (typeof callback === "function") { promise.then(() => callback(null), callback); return undefined; }
       return promise;
     },
     async commit(callback) {
       const promise = (async () => {
+        if (uncertainTransaction) throw new Error("Transaction outcome chưa xác định; không được COMMIT lại");
         if (!transaction) throw new Error("Không có transaction đang mở");
         const current = transaction;
         try {
           await current.commit();
           if (transaction === current) transaction = null;
         } catch (error) {
-          // Keep the handle so the caller/release path can attempt rollback after a failed COMMIT.
+          // A lost COMMIT acknowledgment can mean the server already committed.
+          // Never issue an automatic rollback or reuse this handle.
+          uncertainTransaction = true;
           throw wrapCloudflareError(error, "COMMIT");
         }
       })();
@@ -286,11 +291,13 @@ function createCloudflareConnection() {
     },
     async rollback(callback) {
       const promise = (async () => {
+        if (uncertainTransaction) throw new Error("Transaction outcome chưa xác định; không được ROLLBACK lại");
         if (!transaction) return;
         const current = transaction;
         try {
           await current.rollback();
         } catch (error) {
+          uncertainTransaction = true;
           throw wrapCloudflareError(error, "ROLLBACK");
         } finally {
           // A failed HTTP rollback must not be replayed again during release().
@@ -307,7 +314,7 @@ function createCloudflareConnection() {
         closePromise = (async () => {
           await queryQueue;
           closed = true;
-          if (transaction) {
+          if (transaction && !uncertainTransaction) {
             const current = transaction;
             try { await current.rollback(); }
             catch (error) { console.error("[KTC][DB] rollback during connection release failed", databaseErrorLogFields(error)); }
@@ -316,6 +323,15 @@ function createCloudflareConnection() {
         })();
       }
       return closePromise;
+    },
+    // An ambiguous COMMIT/ROLLBACK must never cause release() to issue
+    // another rollback against an unknown remote transaction outcome.
+    // This Cloudflare connection is request-local, not a pooled mysql2 socket.
+    destroy() {
+      closed = true;
+      uncertainTransaction = true;
+      transaction = null;
+      closePromise = Promise.resolve();
     },
     async end() {
       return connection.release();

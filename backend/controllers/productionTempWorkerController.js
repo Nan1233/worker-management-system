@@ -156,9 +156,10 @@ exports.createTempReport = async (req, res) => {
                 req.body?.process_id
             );
 
-        let extraDataInput = req.body?.extra_data && typeof req.body.extra_data === "object" && !Array.isArray(req.body.extra_data)
-            ? { ...req.body.extra_data }
-            : {};
+        // Preserve explicitly supplied XLBV classification for both object and
+        // JSON-string payloads; downstream submission rebuilds the saved mapping.
+        const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
+        let extraDataInput = parseExtraData(req.body?.extra_data, true);
         const implicitGcNonProductWork = isImplicitGcNonProductWork(req.body);
         const isNonProductWorkWithinProcess = (extraDataInput.non_product_work === true || implicitGcNonProductWork)
             && processId !== 30002 && processId !== 60006;
@@ -227,10 +228,14 @@ exports.createTempReport = async (req, res) => {
         // VALIDATE DỮ LIỆU NGHIỆP VỤ
         // =================================================
 
+        const xlbvNonProduct = getProcessMachinePolicy(processId).code === "XLBV" &&
+            ["INDIRECT", "OUTSIDE"].includes(String(extraDataInput.xlbv_classification || "").trim().toUpperCase()) &&
+            !String(req.body.product_name || "").trim() &&
+            String(extraDataInput.xlbv_work_description || "").trim().length > 0;
         const validation =
             validateProductionReport(
-                req.body,
-                { skipActualOutputFormula: true }
+                { ...req.body, extra_data: extraDataInput },
+                { skipActualOutputFormula: true, xlbvNonProduct }
             );
 
 
@@ -290,7 +295,8 @@ exports.createTempReport = async (req, res) => {
                 operationMode: "MACHINE",
                 maxMachines: machinePolicy.maxMachines || 4,
                 allowZeroQuantity: isNonProductWorkWithinProcess || machinePolicy.code === "CVK",
-                workDate: req.body.work_date
+                workDate: req.body.work_date,
+                report: { ...validation.normalized, extra_data: extraDataInput }
             });
             if (!machineValidation.valid) {
                 return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
@@ -346,7 +352,8 @@ exports.createTempReport = async (req, res) => {
                 operationType: validation.normalized.operation_type ?? req.body.operation_type,
                 workDate: req.body.work_date,
                 workType: req.body.work_type || extraDataInput.work_type,
-                nonProductWork: isNonProductWorkWithinProcess
+                nonProductWork: isNonProductWorkWithinProcess,
+                xlbvNonProduct
             });
 
 

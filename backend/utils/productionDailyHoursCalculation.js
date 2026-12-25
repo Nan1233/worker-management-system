@@ -1,12 +1,17 @@
 'use strict';
 
 // Pure calculation for the optional daily working-hours policy.
-// GC and Mài can run machines in parallel; only the highest aggregate
-// worker participation time for a machine counts toward the daily limit.
+// GC MACHINE has independent worker attendance. Mài keeps its existing parallel machine policy.
+const {netHours}=require('../models/gcAccountingModel');
 function incomingDailyWorkHours(data, machineLines = [], processCode = '') {
-  const isParallelMachineProcess = processCode === 'GC' || processCode === 'MAI';
+  const mode = String(data?.operation_mode ?? data?.operationMode ?? '').trim().toUpperCase();
+  if (processCode === 'GC' && (mode === 'MACHINE' || (!mode && machineLines.length))) {
+    return netHours(data?.worker_total_hours ?? null,data?.worker_deduction_hours ?? null);
+  }
+  const isParallelMachineProcess = processCode === 'MAI';
   if (!isParallelMachineProcess || !machineLines.length) {
-    return Number(data?.actual_time) || 0;
+    // Never let a negative legacy/input duration reduce the already-counted day total.
+    return Math.max(0, Number(data?.actual_time) || 0);
   }
 
   const netHoursByMachine = new Map();

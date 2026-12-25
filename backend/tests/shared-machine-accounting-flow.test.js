@@ -357,3 +357,61 @@ test('dashboard worker-hour metrics use GC MACHINE worker participation lines, n
   assert.ok(source.includes('SUM(CASE WHEN COALESCE(machine_time_hours,0)>0 THEN machine_time_hours ELSE 0 END) AS worker_hours'));
   assert.ok(source.includes("COALESCE(ml.worker_hours,0) ELSE COALESCE(r.actual_time,0) END"));
 });
+
+
+test('approval GC event relink fails closed for a saved XLBV mapping even after process drift', async () => {
+  let eventReads = 0;
+  const executor = callbackExecutor((sql) => {
+    if (/machine_production_events/.test(sql)) eventReads += 1;
+    return [];
+  });
+  const report = {
+    id: 991, process_id: 1, work_date: '2026-08-12', shift: 'A',
+    extra_data: JSON.stringify({ xlbv_mapping_v1: { classification: 'DIRECT' } }),
+  };
+  const line = { id: 992, machine_id: 5, machine_code: '5', product_code: 'PX', machine_event_id: null };
+  const context = { processCode: 'GC', machineByCode: new Map([['5', { max_workers_per_machine: 2 }]]), prefetched: true, eventsById: new Map() };
+  await assert.rejects(
+    () => assertApprovedEventForTempLine(executor, { report, line, context }),
+    error => error.code === 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN' && error.status === 422,
+  );
+  assert.equal(eventReads, 0, 'reject before looking up or writing any machine event');
+});
+
+
+test('approval GC relink rejects an object-form saved XLBV mapping without event lookup', async () => {
+  let calls = 0;
+  const executor = callbackExecutor(() => { calls += 1; return []; });
+  const report = { id: 991, process_id: 1, work_date: '2026-08-12', shift: 'A',
+    extra_data: { xlbv_mapping_v1: null } };
+  const line = { id: 992, machine_id: 5, machine_code: '5', product_code: 'PX', machine_event_id: 123 };
+  const context = { processCode: 'GC', machineByCode: new Map([['5', { max_workers_per_machine: 2 }]]),
+    prefetched: true, eventsById: new Map() };
+  await assert.rejects(
+    () => assertApprovedEventForTempLine(executor, { report, line, context }),
+    error => error.code === 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN' && error.status === 422,
+  );
+  assert.equal(calls, 0, 'presence of saved mapping is sufficient, even when its value is null');
+});
+
+test('approval source carries saved extra_data from locked temp row into event validation', () => {
+  const model = fs.readFileSync(path.join(root, 'models/productionTempApprovalModel.js'), 'utf8');
+  const snapshot = fs.readFileSync(path.join(root, 'services/productionTempApprovalSnapshotService.js'), 'utf8');
+  assert.match(model, /SELECT DISTINCT temp\.\*, w\.user_id AS worker_user_id/);
+  assert.match(model, /validateApprovalSnapshot\(item, connection, standardResolver, tempLinesCache\)/);
+  assert.match(snapshot, /assertApprovedEventForTempLine\(connection, \{ report: item, line, context: eventContext \}\)/);
+});
+
+test('process and monthly Excel loaders preserve unknown unlinked machine hours', () => {
+  const processSource = fs.readFileSync(path.join(root, 'services/processExcelExportService.js'), 'utf8');
+  const monthlySource = fs.readFileSync(path.join(root, 'services/monthlyExcelService.js'), 'utf8');
+  const bulkSource = fs.readFileSync(path.join(root, 'services/bulkCompanyExcelDataService.js'), 'utf8');
+  for (const source of [processSource, monthlySource, bulkSource]) {
+    assert.match(source, /excel_machine_time_hours:/);
+    assert.match(source, /Number\.isFinite\(Number\(line\.machine_time_hours\)\)/);
+    assert.match(source, /Number\(line\.machine_time_hours\)\s*<\s*0/);
+  }
+  for (const source of [processSource, bulkSource]) {
+    assert.doesNotMatch(source, /:\s*Math\.max\(0,\s*Number\(line\.machine_time_hours\)\s*\|\|\s*0\)/);
+  }
+});

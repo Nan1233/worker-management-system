@@ -57,7 +57,15 @@ const queryWithLockRetry = async (executor, sql, params = []) => {
             return await executeRaw(executor, effectiveSql, params);
         } catch (error) {
             lastError = error;
-            if (!isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
+            // A TiDB deadlock can abort the whole transaction. Never replay an
+            // individual statement within that transaction: the owning caller
+            // must roll back and retry the complete approval/submission unit.
+            // Outside a transaction, only plain reads are safe to replay.
+            // A failed write acknowledgement does not prove the write failed;
+            // retrying INSERT/UPDATE/DELETE could duplicate its effects.
+            const readOnly = /^\s*SELECT\b/i.test(effectiveSql)
+                && !/\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b/i.test(effectiveSql);
+            if (executor?.__ktcTransactionActive || !readOnly || !isRetryableLockTimeout(error) || attempt >= maxAttempts - 1) throw error;
             // 250, 500, 1000, 1500, 2000, 2500 ms. Keep the final retry bounded.
             await sleep(Math.min(250 * (attempt + 1), 2500));
         }
@@ -72,7 +80,7 @@ const shouldRecoverInsertId = (sql, result) => {
     const statement = String(sql || "");
     const isInsert = /^\s*INSERT\s+/i.test(statement);
     const currentInsertId = Number(result?.insertId || 0);
-    const hasNoAutoIncrementId = /^\s*INSERT\s+INTO\s+`?production_report_duplicate_locks\b/i.test(statement);
+    const hasNoAutoIncrementId = /^\s*INSERT\s+INTO\s+`?(?:production_report_duplicate_locks|gc_worker_report_groups)\b/i.test(statement);
     const idNeverReadTable = /KTC_BATCH_ID_LOOKUP/i.test(statement)
         || /^\s*INSERT\s+INTO\s+`?(?:production_report_duplicate_locks|production_temp_machine_lines|production_temp_machine_defects|production_temp_defects|production_temp_deductions|report_edit_logs|report_action_logs|activity_logs|report_versions)\b/i.test(statement);
     return isInsert && currentInsertId <= 0 && !hasNoAutoIncrementId && !idNeverReadTable;
@@ -194,7 +202,9 @@ const rollback = async (connection) => {
         // The original SQL error is already observed by its caller; rollback must still be attempted.
     }
     return new Promise((resolve) => connection.rollback((error) => {
-        connection.__ktcTransactionActive = false;
+        // A failed rollback acknowledgment leaves the transaction outcome
+        // unknown. Keep the active marker so callers can discard the handle.
+        if (!error) connection.__ktcTransactionActive = false;
         transactionQueues.delete(connection);
         resolve(error ? { ok: false, error } : { ok: true });
     }));

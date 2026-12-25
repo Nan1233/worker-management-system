@@ -8,7 +8,7 @@ const query = (sql, params = []) => db.promise().query(sql, params);
 const GC_NO_STANDARD_LONG_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
 // Cache-key versions deliberately invalidate stale master data after external DB updates.
-const PRODUCT_STANDARD_CACHE_VERSION = "v10";
+const PRODUCT_STANDARD_CACHE_VERSION = "v11";
 
 const loadGcProductStandardsDirect = async (processId, processCode) => {
   const where = processCode
@@ -33,6 +33,7 @@ const loadGcProductStandardsDirect = async (processId, processCode) => {
         END AS work_type,
         ps.product_code,
         ps.standard_output,
+        ps.gc_kqd_first_enabled,
         EXISTS(
           SELECT 1 FROM product_machine_standards pms
           WHERE pms.process_id = ps.process_id
@@ -67,8 +68,8 @@ const loadGcProductStandardsDirect = async (processId, processCode) => {
 
 exports.getProductStandards = async (req, res) => {
   try {
-    const processCode = String(req.query.process_code || '').trim().toUpperCase();
-    const processId = Number(req.query.process_id);
+    const processCode = '';
+    const processId = Number(req.resolvedProcessId);
 
     if (!processCode && (!Number.isInteger(processId) || processId <= 0)) {
       return res.status(400).json({ success: false, message: "process_code hoặc process_id không hợp lệ" });
@@ -110,7 +111,7 @@ exports.getProductStandards = async (req, res) => {
 
 exports.resolveProductStandard = async (req, res) => {
   try {
-    const processId = Number(req.query.process_id);
+    const processId = Number(req.resolvedProcessId);
     const machineCode = String(req.query.machine_code || '').trim();
     const productCode = String(req.query.product_code || '').trim();
     const workDate = String(req.query.work_date || '').trim();

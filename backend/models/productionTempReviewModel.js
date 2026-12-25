@@ -14,7 +14,7 @@ async function findLegacyReports(normalized) {
       WHERE t.id IN (${placeholders})
         AND UPPER(COALESCE(t.operation_mode,''))='MACHINE'
         AND UPPER(TRIM(COALESCE(p.process_code,''))) NOT IN ('CVK','XLBV','SX3')
-        AND t.process_id NOT IN (30002,60006)
+        AND COALESCE(CAST(t.extra_data AS CHAR), '') NOT LIKE '%"xlbv_mapping_v1"%'
         AND t.status IN ('pending','need_fix')
         AND NOT EXISTS (SELECT 1 FROM production_temp_machine_lines ml WHERE ml.temp_report_id=t.id)`, normalized);
 }
@@ -30,8 +30,22 @@ async function insertLegacyMachineLine(params) {
           standard_version_id,machine_standard_id,product_code,machine_time_hours,
           standard_output,standard_time_seconds,standard_source,
           ok_quantity,ng_quantity,maximum_output,counted_output,earned_standard_hours,
-          defects_json,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        params);
+          defects_json,sort_order)
+         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+         WHERE EXISTS (
+           SELECT 1 FROM production_reports_temp r
+           JOIN processes p ON p.id=r.process_id
+           WHERE r.id=?
+             AND r.status IN ('pending','need_fix')
+             AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
+             AND UPPER(TRIM(p.process_code)) NOT IN ('CVK','XLBV','SX3')
+             AND COALESCE(CAST(r.extra_data AS CHAR),'') NOT LIKE '%"xlbv_mapping_v1"%'
+             AND NOT EXISTS (
+               SELECT 1 FROM production_temp_machine_lines existing
+               WHERE existing.temp_report_id=r.id
+             )
+         )`,
+        [...params, params[0]]);
 }
 
 async function repairMachineLineReferences(ids) {
@@ -42,6 +56,7 @@ async function repairMachineLineReferences(ids) {
   return executor.query(
     `UPDATE production_temp_machine_lines ml
        JOIN production_reports_temp r ON r.id=ml.temp_report_id
+       JOIN processes p ON p.id=r.process_id
        JOIN (
          SELECT process_id, UPPER(TRIM(machine_code)) AS normalized_code,
                 MIN(id) AS machine_id, MIN(machine_code) AS machine_code
@@ -58,6 +73,11 @@ async function repairMachineLineReferences(ids) {
           ml.machine_code=m.machine_code
       WHERE r.id IN (${placeholders})
         AND r.status IN ('pending','need_fix')
+        -- This legacy machine-reference repair is not an XLBV mutation path.
+        -- Never rewrite machine attribution for a classified XLBV report,
+        -- or for a drifted row still carrying its saved XLBV mapping.
+        AND UPPER(TRIM(COALESCE(p.process_code,''))) NOT IN ('XLBV','CVK','SX3')
+        AND COALESCE(CAST(r.extra_data AS CHAR), '') NOT LIKE '%"xlbv_mapping_v1"%'
         AND (
           ml.machine_id IS NULL OR ml.machine_id<>m.machine_id
           OR TRIM(COALESCE(ml.machine_code,''))<>TRIM(m.machine_code)
@@ -75,7 +95,10 @@ async function findMachineLines(ids) {
        JOIN production_reports_temp r ON r.id=ml.temp_report_id
        JOIN processes p ON p.id=r.process_id
       WHERE r.id IN (${placeholders}) AND r.status IN ('pending','need_fix')
-        AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'`, ids);
+        AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
+        AND UPPER(TRIM(p.process_code))='GC'
+        -- A drifted XLBV mapping must never be linked to a GC event.
+        AND COALESCE(CAST(r.extra_data AS CHAR), '') NOT LIKE '%"xlbv_mapping_v1"%'`, ids);
 }
 
 async function findApprovedEvents(processIds, workDates) {
@@ -107,7 +130,18 @@ async function linkMachineEvents(links) {
             machine_code=COALESCE(NULLIF(TRIM(machine_code),''),${caseOf("NULL")}),
             product_code=COALESCE(NULLIF(TRIM(product_code),''),${caseOf("NULL")}),
             machine_event_id=${caseOf("machine_event_id")}
-      WHERE id IN (${links.map(() => "?").join(",")}) AND machine_event_id IS NULL`,
+      WHERE id IN (${links.map(() => "?").join(",")}) AND machine_event_id IS NULL
+        -- Re-check the report's saved classification at write time. The
+        -- preceding candidate SELECT alone cannot protect against drift.
+        AND EXISTS (
+          SELECT 1 FROM production_reports_temp r
+          JOIN processes p ON p.id=r.process_id
+          WHERE r.id=production_temp_machine_lines.temp_report_id
+            AND r.status IN ('pending','need_fix')
+            AND UPPER(TRIM(p.process_code))='GC'
+            AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'
+            AND COALESCE(CAST(r.extra_data AS CHAR),'') NOT LIKE '%"xlbv_mapping_v1"%'
+        )`,
     [...machineIdParams, ...machineCodeParams, ...productCodeParams, ...eventParams, ...links.map((l) => l.lineId)]);
 }
 

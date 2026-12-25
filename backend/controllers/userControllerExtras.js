@@ -1,5 +1,6 @@
 const { getActorProcessIds, validateProcessAssignment, replaceProcessAssignments } = require('../services/userProcessAssignmentService');
 const bcrypt = require('bcrypt');
+const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
 const db = require('../config/db');
 const { clearWorkerProfile } = require('../utils/workerProfileCache');
@@ -92,6 +93,11 @@ exports.updateUser = async (req, res) => {
     if (!Object.keys(payload).length && !Object.keys(workerPayload).length && !processIdsProvided) return res.status(400).json({ success: false, message: 'Không có dữ liệu cập nhật' });
 
     await connection.beginTransaction();
+    const [locked] = await connection.query('SELECT u.id,u.role,w.id AS worker_id FROM users u LEFT JOIN workers w ON w.user_id=u.id WHERE u.id=? FOR UPDATE', [id]);
+    if (!locked.length || locked[0].role !== found[0].role || String(locked[0].worker_id) !== String(found[0].worker_id) || !await canManageTarget(connection, req.user, locked[0])) {
+      await connection.rollback();
+      return res.status(409).json({success:false,code:'USER_UPDATE_CONFLICT',message:'Người dùng hoặc phạm vi quản lý đã thay đổi; vui lòng tải lại.'});
+    }
     if (processIdsProvided) await validateProcessAssignment(connection, req.user, processIds, true);
     if (Object.keys(payload).length) {
       const update = buildUpdateSet(payload);
@@ -246,102 +252,219 @@ exports.exportUsersExcel = async (req, res) => {
   } finally { connection.release(); }
 };
 
+async function readImportSheet(encoded) {
+  if (encoded.length > 8 * 1024 * 1024) throw Object.assign(new Error('File Excel quá lớn'), { status: 413 });
+  const Reader = globalThis.__KTC_CLOUDFLARE_WORKER || process.env.KTC_CLOUDFLARE_WORKER === 'true'
+    ? require('exceljs/dist/exceljs.min.js') : ExcelJS;
+  const workbook = new Reader.Workbook();
+  await workbook.xlsx.load(Buffer.from(encoded, 'base64'));
+  return workbook.worksheets[0];
+}
+
+const comparable = (value) => value == null ? '' : String(value);
+const identityKey = (value) => comparable(value).trim().toLowerCase();
+const sameIds = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
+const MAX_IMPORT_CHANGES = 100;
+const MAX_IMPORT_ROWS = 10000;
+function addIndex(index, key, user) {
+  if (!key) return;
+  if (!index.has(key)) index.set(key, []);
+  index.get(key).push(user);
+}
+function diffFields(current, desired) {
+  return Object.fromEntries(Object.entries(desired).filter(([key, value]) => {
+    if (key === 'training_percent') return Number(current[key]) !== Number(value);
+    return comparable(current[key]) !== comparable(value);
+  }));
+}
+function parseImportRows(sheet, processRows, actor) {
+  if (sheet.rowCount > MAX_IMPORT_ROWS + 1) throw Object.assign(new Error('File Excel vượt quá số dòng cho phép'), { status: 413 });
+  const headerMap = new Map();
+  sheet.getRow(1).eachCell((cell, column) => headerMap.set(normalizeHeader(cell.value), column));
+  for (const key of ['ten_dang_nhap', 'ho_va_ten', 'vai_tro', 'cong_doan']) {
+    if (!headerMap.has(key)) throw Object.assign(new Error('Thiếu cột bắt buộc: ' + key.replaceAll('_',' ')), { status: 400 });
+  }
+  const processByKey = new Map();
+  for (const p of processRows) for (const key of [p.id, p.process_code, p.process_name]) {
+    if (key != null) processByKey.set(identityKey(key), Number(p.id));
+  }
+  const rows = []; const errors = [];
+  for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
+    const row = sheet.getRow(rowNumber);
+    const get = (key, fallback = '') => headerMap.has(key) ? cellText(row.getCell(headerMap.get(key)).value) : fallback;
+    const username = get('ten_dang_nhap'), full_name = get('ho_va_ten');
+    if (!username && !full_name) continue;
+    try {
+      const rawRole = get('vai_tro').toLowerCase();
+      const role = rawRole.includes('công nhân') ? 'worker' : rawRole.includes('tổ trưởng') ? 'lead' : rawRole.includes('quản lý') ? 'manager' : rawRole;
+      if (!username || !full_name || !manageableRoles(actor.role).includes(role)) throw new Error('Tên, họ tên hoặc vai trò không hợp lệ');
+      const tokens = get('cong_doan').split(/[,;|]/).map(identityKey).filter(Boolean);
+      if (!tokens.length || tokens.some(k => !processByKey.has(k))) throw new Error('Công đoạn không tồn tại hoặc không hoạt động');
+      const processIds = normalizeProcessIds(tokens.map(k => processByKey.get(k)));
+      const rawStatus = get('trang_thai', 'active').toLowerCase();
+      const status = rawStatus.includes('ngừng') || rawStatus.includes('inactive') ? 'inactive' : 'active';
+      const password = get('mat_khau');
+      if (password && password.length < 6) throw new Error('Mật khẩu tối thiểu 6 ký tự');
+      const id = get('id');
+      if (id && !/^\d+$/.test(id)) throw new Error('ID không hợp lệ');
+      const workerCode = get('ma_cong_nhan');
+      if (role === 'worker' && !workerCode) throw new Error('Công nhân bắt buộc có mã công nhân');
+      const user = { username, full_name, status };
+      const worker = role === 'worker' ? { worker_code: workerCode, phone: get('so_dien_thoai') || null, department: get('bo_phan') || 'Sản xuất', position: get('vi_tri') || 'Công nhân', training_percent: parsePercent(get('hoc_viec', '100')), status } : null;
+      rows.push({ rowNumber, id, role, user, worker, password, processIds });
+    } catch (error) { errors.push('Dòng ' + rowNumber + ': ' + error.message); }
+  }
+  return { rows, errors };
+}
+
+function planImport(rows, existing, workerAssignments, managerAssignments, actor, actorProcesses) {
+  const byId = new Map(existing.map(u => [String(u.id), u]));
+  const byUsername = new Map(), byCode = new Map();
+  // Preserve historical case-distinct identities on ID-matched unchanged rows.
+  for (const u of existing) {
+    addIndex(byUsername, identityKey(u.username), u);
+    addIndex(byCode, identityKey(u.worker_code), u);
+  }
+  const assignmentMap = (list, key) => {
+    const result = new Map();
+    for (const item of list) {
+      const id = String(item[key]);
+      if (!result.has(id)) result.set(id, []);
+      result.get(id).push(Number(item.process_id));
+    }
+    return result;
+  };
+  const workerById = assignmentMap(workerAssignments, 'worker_id');
+  const managerById = assignmentMap(managerAssignments, 'manager_id');
+  const allowed = actor.role === 'admin' ? null : new Set(actorProcesses.map(Number));
+  const changes = [], errors = [], seen = new Map(), plannedNames = new Map(), plannedCodes = new Map();
+  let unchanged = 0, duplicates = 0;
+  for (const row of rows) {
+    try {
+      if (allowed && row.processIds.some(id => !allowed.has(id))) throw new Error('Công đoạn nằm ngoài phạm vi quản lý');
+      const nameKey = identityKey(row.user.username), codeKey = identityKey(row.worker?.worker_code);
+      const nameMatches = byUsername.get(nameKey) || [], codeMatches = byCode.get(codeKey) || [];
+      let target = row.id ? byId.get(row.id) : null;
+      if (row.id && !target) throw new Error('ID không tồn tại: hãy xuất lại danh sách mới nhất');
+      if (!row.id) {
+        const exact = [...new Map([...nameMatches.filter(u => comparable(u.username) === row.user.username), ...codeMatches.filter(u => comparable(u.worker_code) === row.worker?.worker_code)].map(u => [String(u.id),u])).values()];
+        const allMatches = [...new Set([...nameMatches, ...codeMatches])];
+        if (exact.length > 1 || (allMatches.length && exact.length !== 1)) throw new Error('Tên đăng nhập hoặc mã công nhân không xác định duy nhất');
+        target = exact[0] || null;
+      }
+      if (target && !row.id && (comparable(target.username) !== row.user.username || (row.worker && comparable(target.worker_code) !== row.worker.worker_code))) throw new Error('Danh tính không khớp: hãy dùng ID từ file xuất');
+      if (target && row.id && row.worker && comparable(target.username) !== row.user.username && comparable(target.worker_code) !== row.worker.worker_code) throw new Error('Không được thay đổi đồng thời tên đăng nhập và mã công nhân qua Excel');
+      if (target && target.role !== row.role) throw new Error('Không được thay đổi vai trò qua Excel');
+      if (target && row.role === 'worker' && !target.worker_id) throw new Error('Tài khoản thiếu hồ sơ công nhân');
+      const targetId = target ? String(target.id) : null;
+      const targetKey = targetId ? 'id:' + targetId : 'new:' + nameKey;
+      const signature = JSON.stringify([row.role,row.user,row.worker,row.password,[...row.processIds].sort((a,b)=>a-b)]);
+      if (seen.has(targetKey)) {
+        if (seen.get(targetKey) !== signature) throw new Error('Có nhiều dòng khác nhau cho cùng một tài khoản');
+        duplicates++; continue;
+      }
+      seen.set(targetKey, signature);
+      // Reject creating/changing ambiguous identities; unchanged legacy identities are not rewritten.
+      const nameChanged = !target || comparable(target.username) !== row.user.username;
+      const codeChanged = row.worker && (!target || comparable(target.worker_code) !== row.worker.worker_code);
+      if (nameChanged && (nameMatches.some(u => String(u.id) !== targetId) || plannedNames.has(nameKey))) throw new Error('Tên đăng nhập đã tồn tại');
+      if (codeChanged && (codeMatches.some(u => String(u.id) !== targetId) || plannedCodes.has(codeKey))) throw new Error('Mã công nhân đã tồn tại');
+      if (nameChanged) plannedNames.set(nameKey, targetKey);
+      if (codeChanged) plannedCodes.set(codeKey, targetKey);
+      if (!target) {
+        if (row.role !== 'worker' && !row.password) throw new Error('Tài khoản quản lý mới bắt buộc có mật khẩu');
+        changes.push({ ...row, target: null }); continue;
+      }
+      const currentIds = normalizeProcessIds(row.role === 'worker' ? workerById.get(String(target.worker_id)) : managerById.get(targetId));
+      if (allowed && !currentIds.some(id => allowed.has(id))) throw new Error('Không có quyền cập nhật tài khoản này');
+      // Managers see only their own process names in exported Excel; preserve all other assignments.
+      const processIds = normalizeProcessIds([...row.processIds, ...(allowed ? currentIds.filter(id => !allowed.has(id)) : [])]);
+      const userPatch = diffFields(target, row.user);
+      const workerPatch = row.worker ? diffFields({ ...target, status: target.worker_status }, row.worker) : {};
+      const assignmentsChanged = !sameIds(currentIds, processIds);
+      if (!Object.keys(userPatch).length && !Object.keys(workerPatch).length && !assignmentsChanged && !row.password) { unchanged++; continue; }
+      // Shared workers must not be globally renamed, locked or have credentials reset by a partial-scope manager.
+      if (allowed && currentIds.some(id => !allowed.has(id)) && (Object.keys(userPatch).length || Object.keys(workerPatch).length || row.password)) {
+        throw new Error('Thông tin dùng chung ngoài phạm vi quản lý; cần Admin cập nhật');
+      }
+      changes.push({ ...row, processIds, target, userPatch, workerPatch, assignmentsChanged });
+    } catch (error) { errors.push('Dòng ' + row.rowNumber + ': ' + error.message); }
+  }
+  return { changes, errors, unchanged, duplicates };
+}
+
 exports.importUsersExcel = async (req, res) => {
-  const connection = await db.promise().getConnection();
+  let connection;
+  const invalidRows = (errors) => res.status(400).json({ success:false, code:'USER_IMPORT_VALIDATION_FAILED', message:'File Excel có dữ liệu không hợp lệ: ' + errors.slice(0, 3).join('; '), errors:errors.slice(0, 20), error_count:errors.length });
   try {
     const raw = String(req.body?.file_base64 || '');
     const encoded = raw.includes(',') ? raw.slice(raw.indexOf(',') + 1) : raw;
-    if (!encoded) return res.status(400).json({ success: false, message: 'Chưa chọn file Excel' });
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(Buffer.from(encoded, 'base64'));
-    const sheet = workbook.worksheets[0];
-    if (!sheet) return res.status(400).json({ success: false, message: 'File Excel không có sheet dữ liệu' });
-
-    const headerMap = new Map();
-    sheet.getRow(1).eachCell((cell, column) => headerMap.set(normalizeHeader(cell.value), column));
-    const required = ['ten_dang_nhap', 'ho_va_ten', 'vai_tro', 'cong_doan'];
-    for (const key of required) if (!headerMap.has(key)) return res.status(400).json({ success: false, message: `Thiếu cột bắt buộc: ${key.replaceAll('_',' ')}` });
-
-    const [processRows] = await connection.query('SELECT id,process_code,process_name FROM processes WHERE status="active" ORDER BY process_name');
-    const processByKey = new Map();
-    for (const row of processRows) {
-      processByKey.set(String(row.id), Number(row.id));
-      processByKey.set(String(row.process_code || '').trim().toLowerCase(), Number(row.id));
-      processByKey.set(String(row.process_name || '').trim().toLowerCase(), Number(row.id));
+    if (!encoded) return res.status(400).json({ success:false, message:'Chưa chọn file Excel' });
+    if (!['admin', 'manager'].includes(req.user?.role)) return res.status(403).json({ success:false, message:'Không có quyền nhập Excel' });
+    let sheet;
+    try { sheet = await readImportSheet(encoded); } catch (error) {
+      if (error.status === 413) throw error;
+      return res.status(400).json({ success:false, code:'USER_IMPORT_INVALID_XLSX', message:'Không đọc được file XLSX' });
     }
-
+    if (!sheet) return res.status(400).json({ success:false, message:'File Excel không có sheet dữ liệu' });
+    connection = await db.promise().getConnection();
     await connection.beginTransaction();
-    let created = 0; let updated = 0;
-    const errors = [];
-    for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber += 1) {
-      const row = sheet.getRow(rowNumber);
-      if (!cellText(row.getCell(headerMap.get('ten_dang_nhap')).value) && !cellText(row.getCell(headerMap.get('ho_va_ten')).value)) continue;
-      try {
-        const username = cellText(row.getCell(headerMap.get('ten_dang_nhap')).value);
-        const fullName = cellText(row.getCell(headerMap.get('ho_va_ten')).value);
-        const roleRaw = cellText(row.getCell(headerMap.get('vai_tro')).value).toLowerCase();
-        const role = roleRaw.includes('công nhân') || roleRaw === 'worker' ? 'worker' : roleRaw.includes('tổ trưởng') || roleRaw === 'lead' ? 'lead' : roleRaw === 'manager' || roleRaw.includes('quản lý') ? 'manager' : roleRaw;
-        if (!username || !fullName || !manageableRoles(req.user.role).includes(role)) throw new Error(`Vai trò ${role || 'trống'} không được phép`);
-        const processText = cellText(row.getCell(headerMap.get('cong_doan')).value);
-        const processIds = processText.split(/[,;|]/).map((name) => processByKey.get(name.trim().toLowerCase())).filter(Boolean);
-        const uniqueProcessIds = normalizeProcessIds(processIds);
-        await validateProcessAssignment(connection, req.user, uniqueProcessIds, true);
-        const statusRaw = headerMap.has('trang_thai') ? cellText(row.getCell(headerMap.get('trang_thai')).value).toLowerCase() : 'active';
-        const status = statusRaw.includes('ngừng') || statusRaw.includes('inactive') ? 'inactive' : 'active';
-        const password = headerMap.has('mat_khau') ? cellText(row.getCell(headerMap.get('mat_khau')).value) : '';
-        const workerCode = headerMap.has('ma_cong_nhan') ? cellText(row.getCell(headerMap.get('ma_cong_nhan')).value) : '';
-        const phone = headerMap.has('so_dien_thoai') ? cellText(row.getCell(headerMap.get('so_dien_thoai')).value) : '';
-        const department = headerMap.has('bo_phan') ? cellText(row.getCell(headerMap.get('bo_phan')).value) : 'Sản xuất';
-        const position = headerMap.has('vi_tri') ? cellText(row.getCell(headerMap.get('vi_tri')).value) : (role === 'worker' ? 'Công nhân' : 'Tổ trưởng');
-        const trainingPercent = role === 'worker' ? parsePercent(headerMap.has('hoc_viec') ? row.getCell(headerMap.get('hoc_viec')).value : 100) : 100;
-
-        const [existingRows] = await connection.query(
-          `SELECT u.id,u.role,w.id worker_id,w.worker_code FROM users u LEFT JOIN workers w ON w.user_id=u.id WHERE u.username=? OR (?<>'' AND w.worker_code=?) LIMIT 1`,
-          [username, workerCode, workerCode],
-        );
-        if (existingRows.length) {
-          const existing = existingRows[0];
-          if (existing.role !== role || !await canManageTarget(connection, req.user, existing)) throw new Error('Không có quyền cập nhật tài khoản này');
-          const payload = { username, full_name: fullName, status };
-          if (password) {
-            if (password.length < 6) throw new Error('Mật khẩu tối thiểu 6 ký tự');
-            payload.password = await bcrypt.hash(password, 10);
-          }
-          const userUpdate = buildUpdateSet(payload);
-          await connection.query(`UPDATE users SET ${userUpdate.sql} WHERE id=?`, [...userUpdate.values, existing.id]);
-          if (role === 'worker') {
-            const workerUpdate = buildUpdateSet({ worker_code: workerCode || null, phone: phone || null, department: department || 'Sản xuất', position: position || 'Công nhân', training_percent: trainingPercent, status });
-            await connection.query(`UPDATE workers SET ${workerUpdate.sql} WHERE user_id=?`, [...workerUpdate.values, existing.id]);
-          }
-          await replaceProcessAssignments(connection, role, existing.id, existing.worker_id, uniqueProcessIds);
-          if (password || status === 'inactive') await revokeAllUserFamilies(existing.id, { executor: connection });
-          clearWorkerProfile(existing.id); deleteCachedAuthUser(existing.id);
-          updated += 1;
-        } else {
-          if (!password || password.length < 6) throw new Error('Dòng mới bắt buộc có mật khẩu tối thiểu 6 ký tự');
-          if (role === 'worker' && !workerCode) throw new Error('Công nhân mới bắt buộc có mã công nhân');
-          const hash = await bcrypt.hash(password, 10);
-          const [userResult] = await connection.query('INSERT INTO users (username,password,full_name,role,status) VALUES (?,?,?,?,?)', [username, hash, fullName, role, status]);
-          let workerId = null;
-          if (role === 'worker') {
-            const [workerResult] = await connection.query('INSERT INTO workers (user_id,worker_code,phone,department,position,training_percent,status) VALUES (?,?,?,?,?,?,?)', [userResult.insertId, workerCode, phone || null, department || 'Sản xuất', position || 'Công nhân', trainingPercent, status]);
-            workerId = workerResult.insertId;
-          }
-          await replaceProcessAssignments(connection, role, userResult.insertId, workerId, uniqueProcessIds);
-          created += 1;
+    // Lock parent identities before reading assignments and planning changes.
+    await connection.query('SELECT id FROM users ORDER BY id FOR UPDATE');
+    const [actors] = await connection.query('SELECT id,role,status FROM users WHERE id=? FOR UPDATE', [req.user.id]);
+    if (!actors.length || actors[0].status !== 'active' || actors[0].role !== req.user.role) {
+      await connection.rollback();
+      return res.status(403).json({success:false,code:'USER_IMPORT_SCOPE_CHANGED',message:'Tài khoản hoặc quyền nhập Excel đã thay đổi'});
+    }
+    const [processRows] = await connection.query("SELECT id,process_code,process_name FROM processes WHERE status='active' ORDER BY id FOR UPDATE");
+    const parsed = parseImportRows(sheet, processRows, req.user);
+    if (parsed.errors.length) { await connection.rollback(); return invalidRows(parsed.errors); }
+    const [existing] = await connection.query('SELECT u.id,u.username,u.full_name,u.role,u.status,w.id worker_id,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status worker_status FROM users u LEFT JOIN workers w ON w.user_id=u.id ORDER BY u.id FOR UPDATE');
+    const [workerAssignments] = await connection.query('SELECT worker_id,process_id FROM worker_processes ORDER BY worker_id,process_id FOR UPDATE');
+    const [managerAssignments] = await connection.query('SELECT manager_id,process_id FROM manager_processes ORDER BY manager_id,process_id FOR UPDATE');
+    const actorProcesses = managerAssignments.filter(a => String(a.manager_id) === String(req.user.id)).map(a => Number(a.process_id));
+    const plan = planImport(parsed.rows, existing, workerAssignments, managerAssignments, req.user, actorProcesses);
+    if (plan.errors.length) { await connection.rollback(); return invalidRows(plan.errors); }
+    // Bound actual changes, not input size. Large round-trip exports are cheap when unchanged.
+    if (plan.changes.length > MAX_IMPORT_CHANGES) {
+      await connection.rollback();
+      return res.status(422).json({ success:false, code:'USER_IMPORT_CHANGE_LIMIT', message:'Có ' + plan.changes.length + ' dòng thay đổi. Mỗi lần chỉ nhập tối đa ' + MAX_IMPORT_CHANGES + ' thay đổi để bảo đảm an toàn; hãy chia file.', changed:plan.changes.length });
+    }
+    let created = 0, updated = 0;
+    const invalidate = [];
+    for (const item of plan.changes) {
+      if (item.target) {
+        const target = item.target;
+        if (item.password) item.userPatch.password = await bcrypt.hash(item.password, 10);
+        const u = buildUpdateSet(item.userPatch), w = buildUpdateSet(item.workerPatch);
+        if (u) await connection.query('UPDATE users SET ' + u.sql + ' WHERE id=?', [...u.values,target.id]);
+        if (w) await connection.query('UPDATE workers SET ' + w.sql + ' WHERE user_id=?', [...w.values,target.id]);
+        if (item.assignmentsChanged) await replaceProcessAssignments(connection,item.role,target.id,target.worker_id,item.processIds);
+        if (item.password || item.userPatch.status === 'inactive') await revokeAllUserFamilies(target.id,{executor:connection});
+        invalidate.push(target.id); updated++;
+      } else {
+        const password = item.password || crypto.randomBytes(32).toString('hex');
+        const hash = await bcrypt.hash(password,10);
+        const [u] = await connection.query('INSERT INTO users (username,password,full_name,role,status) VALUES (?,?,?,?,?)',[item.user.username,hash,item.user.full_name,item.role,item.user.status]);
+        let workerId = null;
+        if (item.worker) {
+          const w = item.worker;
+          const [result] = await connection.query('INSERT INTO workers (user_id,worker_code,phone,department,position,training_percent,status) VALUES (?,?,?,?,?,?,?)',[u.insertId,w.worker_code,w.phone,w.department,w.position,w.training_percent,w.status]);
+          workerId = result.insertId;
         }
-      } catch (error) {
-        errors.push(`Dòng ${rowNumber}: ${error.message}`);
+        await replaceProcessAssignments(connection,item.role,u.insertId,workerId,item.processIds); created++;
       }
     }
-    if (errors.length) {
-      await connection.rollback();
-      return res.status(400).json({ success: false, message: 'File Excel có dữ liệu không hợp lệ', errors: errors.slice(0, 20) });
-    }
     await connection.commit();
-    return res.json({ success: true, message: `Đã nhập Excel: ${created} thêm mới, ${updated} cập nhật` });
+    for (const id of invalidate) { clearWorkerProfile(id); deleteCachedAuthUser(id); }
+    return res.json({ success:true, message:'Đã nhập Excel: ' + created + ' thêm mới, ' + updated + ' cập nhật, ' + plan.unchanged + ' không thay đổi, ' + plan.duplicates + ' dòng lặp bỏ qua', created, updated, unchanged:plan.unchanged, duplicates:plan.duplicates });
   } catch (error) {
-    try { await connection.rollback(); } catch (_) {}
-    return publicError(res, error, 'Không thể nhập Excel nhân sự');
-  } finally { connection.release(); }
+    if (connection) try { await connection.rollback(); } catch (_) {}
+    if (error.status === 400 || error.status === 413) return res.status(error.status).json({success:false,message:error.message});
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({success:false,code:'USER_IMPORT_CONFLICT',message:'Tên đăng nhập hoặc mã công nhân đã tồn tại; không nhập dữ liệu'});
+    return publicError(res,error,'Không thể nhập Excel nhân sự');
+  } finally { if (connection) await connection.release(); }
 };
+
+// Internal pure helpers for regression tests; no route exposure.
+exports._importTest = { readImportSheet, parseImportRows, planImport, MAX_IMPORT_CHANGES };

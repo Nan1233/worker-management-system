@@ -31,14 +31,14 @@ export default function ProcessExtraFieldsSection({ fields, inline = false, extr
                                     className="worker-text-input"
                                     value={extraData[field.key] || ""}
                                     required={field.required}
-                                    disabled={loadingFieldOptions || (fieldOptions[field.key] || []).length === 0}
+                                    disabled={!field.options && (loadingFieldOptions || (fieldOptions[field.key] || []).length === 0)}
                                     onChange={(event) => setExtraData((current) => ({
                                         ...current,
                                         [field.key]: event.target.value,
                                     }))}
                                 >
-                                    <option value="">{loadingFieldOptions ? "Đang tải danh mục…" : ((fieldOptions[field.key] || []).length ? (field.placeholder || "Chọn giá trị") : "Chưa có dữ liệu danh mục")}</option>
-                                    {(fieldOptions[field.key] || []).map((option) => (
+                                    <option value="">{loadingFieldOptions ? "Đang tải danh mục…" : ((field.options || fieldOptions[field.key] || []).length ? (field.placeholder || "Chọn giá trị") : "Chưa có dữ liệu danh mục")}</option>
+                                    {(field.options || fieldOptions[field.key] || []).map((option) => (
                                         <option key={option.value} value={option.value}>{option.label}</option>
                                     ))}
                                 </select>

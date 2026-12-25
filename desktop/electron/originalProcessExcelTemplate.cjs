@@ -224,7 +224,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const expectedOutputColumn = Object.entries(config.fields).find(([, key]) => key === "expectedOutput")?.[0] || null;
   const achievementColumn = Object.entries(config.fields).find(([, key]) => key === "achievement")?.[0] || null;
   const outputPerHourColumn = Object.entries(config.fields).find(([, key]) => key === "outputPerHour")?.[0] || null;
-  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn);
+  const maiDo = code === "MAI" || code === "DO";
+  const trainingColumn = Object.entries(config.fields).find(([, key]) => key === "training")?.[0] || null;
+  const unifiedTimeColumns = Boolean(workingTimeColumn && actualTimeColumn) && !maiDo && code !== "K2";
   const mapping = [];
   const putMap = (letter,key) => mapping.push({index:toNumber(letter),key,header:templateCellText(sheet.getCell(config.header,toNumber(letter)))});
   Object.entries(config.fields).forEach(([c,k])=>putMap(c,k));
@@ -237,7 +239,8 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     }
     return list;
   };
-  const detailCols=buildDetailColumns("deduction",config.deductions,config.deductionHeader);
+  const detailCols=buildDetailColumns("deduction",config.deductions,config.deductionHeader)
+    .filter(item => code !== "K2" || item.col !== toNumber("F"));
   // Preserve every named NG category in the company's form, including zero-count types.
   // Resolve its display label from the FE/API master list, never from sample daily totals.
   const defectCols=buildDetailColumns("defect",config.defects);
@@ -420,7 +423,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const bodyEnd=sheet.rowCount;
   for(let r=workbook1 ? config.first-1 : config.first;r<=bodyEnd;r++){
     const row=sheet.getRow(r);
-    row.eachCell({includeEmpty:false},cell=>{if(cell.type!==ExcelJS.ValueType.Merge)cell.value=null;});
+    row.eachCell({includeEmpty:true},cell=>{if(cell.type!==ExcelJS.ValueType.Merge){if(typeof cell.note==='string'&&cell.note.startsWith('KH máy: '))cell.note=undefined;if(cell.value!==null)cell.value=null;}});
   }
   // ExcelJS columnCount scans allocated rows; cache the known output width
   // before populating report rows to avoid repeated whole-sheet scans.
@@ -496,6 +499,12 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       expectedOutput:asNumeric(snapshot.standard) !== null
         && asNumeric(snapshot.actualTime) !== null
         ? asNumeric(snapshot.standard) * asNumeric(snapshot.actualTime) : null};
+    if (code === "DO" && asNumeric(values.actualTime) === 0 &&
+        (String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' || Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0)) {
+      const gross = asNumeric(report.total_time);
+      const deduction = asNumeric(report.deduction_time);
+      if (gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) values.actualTime = gross - deduction;
+    }
     if (unifiedTimeColumns) {
       // Export presentation only: J=K in MAI, H=I in GC, I=J in DO,
       // V=W in K2, etc. Do not modify approved records in TiDB.
@@ -526,16 +535,38 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // The approved DB standard is a per-hour rate. Excel's "Định mức"
     // column is the target for this report's hours, not the hourly rate.
     // Keep it editable as a native formula so recalculation follows edits.
-    const visibleHoursColumn = workingTimeColumn || actualTimeColumn;
+    const visibleHoursColumn = maiDo ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
     const visibleHours = asNumeric(unifiedTimeColumns ? values.workingTime : values.actualTime);
     const standardRate = asNumeric(snapshot.standard);
+    const factor = maiDo ? asNumeric(values.training) : 1;
     const expectedQuantity = visibleHours !== null && visibleHours >= 0 && standardRate !== null
-      ? visibleHours * standardRate : null;
+      && (!maiDo || (standardRate >= 0 && factor !== null && factor >= 0 && factor <= 1))
+      ? visibleHours * standardRate * factor : null;
     const targetColumn = standardColumn || expectedOutputColumn;
+    // MAI machine rows can have a saved physical capacity independent of
+    // their worker target. The existing target column remains worker credit.
+    // Preserve machine snapshot separately on the row for downstream consumers.
+    const maiMachineCapacity = code === "MAI" && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE'
+      ? (report.machinePlannedOutput ?? report.machine_planned_output
+        ?? report.machinePerformance?.maximum_output ?? report.machine_performance?.maximum_output ?? null)
+      : null;
+    if (code === "MAI" && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' && targetColumn) {
+      const capacity = asNumeric(maiMachineCapacity);
+      const status = report.runHoursStatus ?? report.machinePerformance?.runHoursStatus ?? report.machine_performance?.runHoursStatus;
+      row.getCell(toNumber(targetColumn)).note = 'KH máy: ' + (capacity === null ? 'Chưa xác định' : String(capacity))
+        + (status === 'MISSING_RUN_HOURS' ? '\nThiếu giờ chạy máy (MISSING_RUN_HOURS)' : '');
+    }
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;
-      if (standardRate !== null) {
+      if (maiDo && standardRate !== null && standardRate >= 0 && trainingColumn) {
+        const hours = visibleHoursColumn + r;
+        const training = trainingColumn + r;
+        cell.value = {
+          formula: 'IFERROR(IF(AND(ISNUMBER(' + hours + '),' + hours + '>=0,ISNUMBER(' + training + '),' + training + '>=0,' + training + '<=1),' + standardRate + '*' + hours + '*' + training + ',""),"")',
+          result: expectedQuantity ?? ''
+        };
+      } else if (!maiDo && standardRate !== null) {
         cell.value = {
           formula: 'IFERROR(' + String(standardRate) + '*' + visibleHoursColumn + r + ',"")',
           result: expectedQuantity ?? ''
@@ -549,10 +580,10 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const cell = row.getCell(toNumber(achievementColumn));
       const r = row.number;
       const output = asNumeric(values.output);
-      const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null
+      const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null && (!maiDo || output >= 0)
         ? output / expectedQuantity : null;
       cell.value = {
-        formula: 'IFERROR(IF(' + targetColumn + r + '>0,' +
+        formula: maiDo ? 'IFERROR(IF(AND(ISNUMBER(' + outputColumn + r + '),' + outputColumn + r + '>=0,' + targetColumn + r + '>0),' + outputColumn + r + '/' + targetColumn + r + ',""),"")' : 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
         result: ratio ?? ''
       };
@@ -616,6 +647,20 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       },0);
       if(displayedDetail>0 && (!Number.isFinite(originalTotal)||Math.abs(originalTotal)<0.000001)) {
         totalCell.value=displayedDetail;
+      }
+    }
+    // Owner-approved workbook metrics must not be overwritten by the generic
+    // visible-hours formula. XLBV uses eligible hours + saved mapping/training;
+    // K2 uses the independent V/W/E/F snapshot (F is not an E detail).
+    if (code === "XLBV" || code === "K2") {
+      for (const [letter, value] of [[targetColumn,snapshot.plannedOutput],
+        [achievementColumn,snapshot.achievement],[outputPerHourColumn,snapshot.outputPerHour]]) {
+        if (letter) row.getCell(toNumber(letter)).value = value ?? null;
+      }
+      if (code === "K2") {
+        const shortage = require("../../shared/inspectionK2Workbook.cjs").shortageHours(report.extra_data);
+        row.getCell(toNumber("F")).value = shortage.valid && shortage.present ? shortage.value : null;
+        row.getCell(toNumber("F")).numFmt = "#,##0.00";
       }
     }
     const defectDetails=helpers.detailMap(helpers.reportDetailItems(report,code,"defect"),"defect");
@@ -874,6 +919,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if (!isNumeric) continue;
         if (ratioCols.has(col)) cell.numFmt="0%";
         else if (sourceMappedTimeCols.has(col)) cell.numFmt="#,##0.00";
+        else if (code==="CAN" && (["output","ok","ng","enteredOutput"].includes(config.fields[Object.keys(config.fields).find(letter=>toNumber(letter)===col)]) || (config.defects && col>=toNumber(config.defects[0]) && col<=toNumber(config.defects[1])))) cell.numFmt="#,##0.##";
         else cell.numFmt="#,##0";
       }
     }
@@ -987,6 +1033,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if(typeof raw==="number"||formula){
           if(pctCols.has(col))cell.numFmt="0%";
           else if(timeCols.has(col))cell.numFmt="#,##0.00";
+          else if (code==="CAN" && (["output","ok","ng","enteredOutput"].includes(config.fields[Object.keys(config.fields).find(letter=>toNumber(letter)===col)]) || (config.defects && col>=toNumber(config.defects[0]) && col<=toNumber(config.defects[1])))) cell.numFmt="#,##0.##";
           else cell.numFmt="#,##0";
         }
         const v=formula?raw.result:raw;
@@ -995,7 +1042,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
         if(v instanceof Date)shown="00/00/0000";
         else if(typeof v==="number"){
           if(pctCols.has(col))shown=String(Math.round(v*100))+"%";
-          else if(timeCols.has(col))shown=widthDecimalFormatter.format(v);
+          else if(timeCols.has(col) || (code==="CAN" && (["output","ok","ng","enteredOutput"].includes(config.fields[Object.keys(config.fields).find(letter=>toNumber(letter)===col)]) || (config.defects && col>=toNumber(config.defects[0]) && col<=toNumber(config.defects[1])))))shown=widthDecimalFormatter.format(v);
           else shown=widthIntegerFormatter.format(v);
         }else if(typeof v==="object")continue;
         else shown=String(v);

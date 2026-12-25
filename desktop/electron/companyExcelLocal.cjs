@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
+const { calculateMaiDoTarget, asNumber } = require(typeof process.resourcesPath === 'string' && fs.existsSync(path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const GROUPS = Object.freeze({
   GIA_CONG: {
@@ -403,22 +404,17 @@ async function normalizeAbsoluteRelationshipTargets(inputBuffer) {
 }
 
 function materializeSharedFormulas(workbook) {
-  workbook.eachSheet((sheet) => {
-    sheet.eachRow({ includeEmpty: false }, (row) => {
-      row.eachCell({ includeEmpty: false }, (cell) => {
-        const value = cell.value;
-        if (!value || typeof value !== 'object' || !value.sharedFormula) return;
-        try {
-          const formula = cell.formula;
-          cell.value = formula
-            ? { formula, result: value.result ?? cell.result ?? null }
-            : (value.result ?? null);
-        } catch {
-          cell.value = value.result ?? null;
-        }
-      });
+  const sharedCells = [];
+  workbook.eachSheet(sheet => sheet.eachRow({ includeEmpty: false }, row => {
+    row.eachCell({ includeEmpty: false }, cell => {
+      if (cell.value?.sharedFormula) {
+        const formula = cell.formula;
+        if (!formula) throw new Error('Không thể xác định công thức Excel: ' + sheet.name + '!' + cell.address);
+        sharedCells.push({ cell, formula, result: cell.value.result ?? '' });
+      }
     });
-  });
+  }));
+  for (const { cell, formula, result } of sharedCells) cell.value = { formula, result };
 }
 
 
@@ -602,6 +598,7 @@ function clearReportRow(row, lastColumn) {
     // Template formulas (including shared/array formulas) are part of the
     // original workbook contract. Clear only input cells; never erase formulas.
     if (isFormulaValue(value)) continue;
+    if (typeof cell.note === 'string' && cell.note.startsWith('KH máy: ')) cell.note = undefined;
     cell.value = null;
   }
 }
@@ -617,7 +614,8 @@ function sumDetails(items, valueKey) {
   return (items || []).reduce((sum, item) => sum + num(item?.[valueKey]), 0);
 }
 
-function getMetrics(report) {
+function getMetrics(report, processCode = report.process_code) {
+  const isMaiDo = ['MAI','DO'].includes(normalizeCode(processCode));
   const ok = num(report.tt_ok ?? report.ok_quantity ?? report.ok);
   const totalNg = sumDetails(report.defects, 'quantity');
   const isGiaCongMachine = normalizeCode(report.process_code) === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE';
@@ -636,7 +634,7 @@ function getMetrics(report) {
   const totalTime = isGiaCongMachine
     ? workerTotalTime
     : (num(report.total_time) || (num(report.actual_time ?? report.working_time ?? report.work_time) + sumDetails(report.deductions, 'hours')));
-  const actualTime = isGiaCongMachine
+  let actualTime = isGiaCongMachine
     ? (hasValue(report.actual_time) ? Math.max(0, num(report.actual_time)) : Math.max(0, workerTotalTime - workerDeductionTime))
     : num(report.actual_time ?? report.working_time ?? report.work_time);
   // Approved historical snapshot takes precedence over mutable worker master data.
@@ -645,8 +643,9 @@ function getMetrics(report) {
     ? snapshot : report.training_percent;
   const rawTraining = trainingSource === null || trainingSource === undefined || String(trainingSource).trim() === ''
     ? 100 : num(trainingSource);
-  const trainingPercent = Math.min(100, Math.max(0, rawTraining));
-  const trainingFactor = trainingPercent / 100;
+  const savedTraining = asNumber(snapshot);
+  const trainingPercent = isMaiDo ? (savedTraining !== null && savedTraining >= 0 && savedTraining <= 100 ? savedTraining : null) : Math.min(100, Math.max(0, rawTraining));
+  const trainingFactor = trainingPercent === null ? null : trainingPercent / 100;
   // Không làm tròn định mức theo giờ. Nhiều mã có định mức thập phân
   // (ví dụ 6.315789 SP/giờ); làm tròn sẽ khiến TT và tỷ lệ đạt sai.
   const standardOutput = num(report.standard_output ?? report.standard_output_per_hour ?? report.standard);
@@ -654,11 +653,18 @@ function getMetrics(report) {
     return sum + num(item.quantity);
   }, 0);
   const hasActualOutput = report.actual_output !== null && report.actual_output !== undefined && safeText(report.actual_output).trim() !== '';
-  const actualOutput = hasActualOutput ? num(report.actual_output) : ok + countedNg;
-  const outputPerHour = actualTime > 0 ? actualOutput / actualTime : 0;
-  const achievement = standardOutput > 0 ? outputPerHour / standardOutput : 0;
+  const actualOutput = isMaiDo ? asNumber(report.actual_output) : hasActualOutput ? num(report.actual_output) : ok + countedNg;
+  if (isMaiDo) {
+    actualTime = asNumber(report.actual_time);
+    const gross = asNumber(report.total_time), deduction = asNumber(report.deduction_time);
+    if (normalizeCode(processCode) === 'DO' && actualTime === 0 && (normalizeCode(report.operation_mode) === 'MACHINE' || Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0) && gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) actualTime = gross - deduction;
+  }
+  const outputPerHour = actualTime > 0 && (!isMaiDo || (actualOutput !== null && actualOutput >= 0)) ? actualOutput / actualTime : isMaiDo ? null : 0;
+  const target = isMaiDo ? calculateMaiDoTarget({hours: actualTime, hourlyStandard: asNumber(report.standard_output), factor: trainingFactor, output: asNumber(report.actual_output)}) : null;
+  const achievement = isMaiDo ? target.achievement : standardOutput > 0 ? outputPerHour / standardOutput : 0;
   const ngRate = (ok + totalNg) > 0 ? totalNg / (ok + totalNg) : 0;
-  const deductionTotal = isGiaCongMachine ? workerDeductionTime : sumDetails(report.deductions, 'hours');
+  const savedDeduction = asNumber(report.deduction_time);
+  const deductionTotal = isMaiDo ? (savedDeduction !== null && savedDeduction >= 0 ? savedDeduction : null) : isGiaCongMachine ? workerDeductionTime : sumDetails(report.deductions, 'hours');
   const changeCount = (report.deductions || []).filter((item) =>
     normalizeCode(item.deduction_type_code || item.deduction_code || item.code || item.deduction_name) === 'CHUYEN_MA' && num(item.hours) > 0
   ).length;
@@ -670,6 +676,7 @@ function getMetrics(report) {
     totalTime,
     trainingPercent,
     standardOutput,
+    plannedOutput: target?.plannedOutput ?? null,
     actualOutput,
     outputPerHour,
     achievement,
@@ -728,6 +735,7 @@ function writeDetailColumns(row, report, layout, deductionTypes, defectTypes) {
 
 
 function getMachineLines(report) {
+  if (Array.isArray(report.machineLines)) return report.machineLines;
   if (Array.isArray(report.machine_lines)) return report.machine_lines;
   if (Array.isArray(report.machines)) return report.machines;
   if (Array.isArray(report.machine_details)) return report.machine_details;
@@ -803,6 +811,134 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
   setFormula(row, fixed.ngRate, `IFERROR(AH${rowNumber}/AC${rowNumber},0)`, metrics.ngRate, '0.00%');
 }
 
+function labelMaiLegacySummary(workbook) {
+  const message = 'Bảng mẫu cũ: có thể tổng hợp chung KH máy và KH công nhân. Không dùng tỷ lệ tổng hợp này làm KPI riêng. Xem Tổng hợp KH máy Mài và Tổng hợp KH CN Mài để đối chiếu từng loại KH.';
+  for (const name of ['TT Mài', 'TG-KH-TT(MÀI)']) {
+    const sheet = workbook.getWorksheet(name);
+    if (!sheet) continue;
+    const cell = sheet.getCell('A1');
+    cell.note = message;
+  }
+}
+
+// The legacy sheet cannot express two different plan bases in one KPI.
+function guardMaiMixedBasis(workbook, reports) {
+  const modes = new Set(reports.map(report =>
+    String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' ? 'MACHINE' : 'WORKER'));
+  if (modes.size < 2) return;
+  for (const name of ['TT Mài', 'TG-KH-TT(MÀI)']) {
+    const sheet = workbook.getWorksheet(name);
+    if (!sheet) continue;
+    sheet.eachRow({ includeEmpty: false }, (row, index) => {
+      if (name === 'TT Mài' && index >= 343) return;
+      row.eachCell({ includeEmpty: false }, cell => {
+        const formula = cell.formula;
+        if (!formula) return;
+        // Suppress only ambiguous hours/plan totals and dependent ratios.
+        const column = cell.col;
+        const ambiguous = name === 'TT Mài'
+          ? [10, 33, 35, 37].includes(column)
+          : /'TT Mài'!\$(?:J|AG)\$\d+/i.test(formula);
+        if (!ambiguous) return;
+        cell.value = { formula: 'IF(TRUE,"",'+formula.replace(/^\+/,'')+')', result: '' };
+      });
+    });
+  }
+}
+
+function guardMaiDailySnapshot(workbook) {
+  const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
+  if (!sheet) return;
+  sheet.eachRow({ includeEmpty: false }, (row, index) => {
+    if (index < 5) return;
+    for (let col = 10; col <= row.cellCount; col += 5) {
+      const hours = row.getCell(col);
+      const match = /^\+?SUMIF\(([^,]+),([^,]+),('TT Mài'!\$J\$\d+:\$J\$\d+)\)$/i.exec(hours.formula || '');
+      if (!match) continue;
+      const [, keys, key, values] = match;
+      const plans = values.replace(/\$J\$/g, '$AG$');
+      const plan = row.getCell(col + 1);
+      const output = row.getCell(col + 2);
+      const outputs = values.replace(/\$J\$/g, '$AH$');
+      // No matching report is not a zero-output report.
+      for (const [cell, range] of [[hours, values], [plan, plans], [output, outputs]]) {
+        cell.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+range+',"")>0),"",SUMIF('+keys+','+key+','+range+'))', result: '' };
+      }
+      for (const [cell, denominator] of [[row.getCell(col - 1), hours], [row.getCell(col + 3), plan]]) {
+        const numerator = row.getCell(col + 2).address;
+        cell.value = { formula: 'IF(AND(ISNUMBER('+numerator+'),ISNUMBER('+denominator.address+'),'+denominator.address+'>0),'+numerator+'/'+denominator.address+',"")', result: '' };
+      }
+    }
+  });
+}
+
+function guardMaiMonthlySnapshot(workbook, reports) {
+  const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
+  if (!sheet) return;
+  const mixed = new Set(reports.map(report => String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' ? 'MACHINE' : 'WORKER')).size > 1;
+  sheet.eachRow({ includeEmpty: false }, (row, index) => {
+    if (index < 5) return;
+    const daily = [];
+    for (let col = 10; col <= row.cellCount; col += 5) {
+      const formula = row.getCell(col + 1).formula || '';
+      if (!formula.includes('$AG$')) continue;
+      const presence = /COUNTIF\(([^,]+),([^,]+)\)=0/.exec(formula);
+      if (!presence) continue;
+      daily.push([row.getCell(col).address, row.getCell(col + 1).address, row.getCell(col + 2).address, 'COUNTIF('+presence[1]+','+presence[2]+')>0']);
+      if (mixed) for (const c of [col - 1, col, col + 1, col + 3]) {
+        const cell = row.getCell(c);
+        if (cell.formula) cell.value = { formula: 'IF(TRUE,"",'+cell.formula.replace(/^\+/,'')+')', result: '' };
+      }
+    }
+    if (!daily.length) return;
+    for (const [column, offset] of [[5,0],[6,1],[7,2]]) {
+      const cell = row.getCell(column);
+      if (!cell.formula) continue;
+      const refs = daily.map(d => d[offset]);
+      const missing = daily.map(d => 'AND('+d[3]+',NOT(ISNUMBER('+d[offset]+')))').join(',');
+      cell.value = { formula: mixed && offset < 2 ? 'IF(TRUE,"",0)' : 'IF(OR(COUNT('+refs.join(',')+')=0,'+missing+'),"",SUM('+refs.join(',')+'))', result: '' };
+    }
+    for (const [column, denominator] of [[4,'E'],[8,'F']]) {
+      const cell = row.getCell(column);
+      if (!cell.formula) continue;
+      const den = denominator+index, num = 'G'+index;
+      cell.value = { formula: 'IF(AND(ISNUMBER('+num+'),ISNUMBER('+den+'),'+den+'>0),'+num+'/'+den+',"")', result: '' };
+    }
+  });
+}
+
+function guardMaiLinkedSummary(workbook) {
+  const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
+  if (!sheet) return;
+  sheet.eachRow({ includeEmpty: false }, row => row.eachCell({ includeEmpty: false }, cell => {
+    const formula = cell.formula;
+    if (!formula) return;
+    const match = /^\+?SUMIF\(('TT Mài'!\$AF\$\d+:\$AF\$\d+),([^,]+),('TT Mài'!\$(?:J|AG|AH)\$\d+:\$(?:J|AG|AH)\$\d+)\)$/i.exec(formula);
+    if (!match) return;
+    const [, keys, key, values] = match;
+    cell.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+values+',"" )>0),"",'+formula.replace(/^\+/,'')+')', result: '' };
+  }));
+}
+
+function guardMaiSummaryFormulas(sheet) {
+  sheet.eachRow({ includeEmpty: false }, (row, index) => {
+    if (index >= 343) return;
+    for (const column of [10, 33, 34, 35, 37]) {
+      const cell = row.getCell(column);
+      const formula = cell.formula;
+      if (!formula) continue;
+      const match = /^\+?SUMIF\((\$AF\$344:\$AF\$5023),(AF\d+),(\$[A-Z]+\$344:\$[A-Z]+\$5023)\)$/i.exec(formula);
+      if (match) {
+        const [, keys, key, values] = match;
+        cell.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+values+',"")>0),"",'+formula.replace(/^\+/,'')+')', result: '' };
+      } else if (/^\+?AH\d+\/(?:AG|J)\d+$/i.test(formula)) {
+        const [numerator, denominator] = formula.replace(/^\+/,'').split('/');
+        cell.value = { formula: 'IF(AND(ISNUMBER('+numerator+'),ISNUMBER('+denominator+'),'+denominator+'>0),'+numerator+'/'+denominator+',"")', result: '' };
+      }
+    }
+  });
+}
+
 function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes, sequence) {
   if (layout === LAYOUTS.GIA_CONG) {
     writeGiaCongRow(sheet, rowNumber, report, layout, sequence);
@@ -810,7 +946,7 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   }
   const row = sheet.getRow(rowNumber);
   const fixed = layout.fixed;
-  const metrics = getMetrics(report);
+  const metrics = getMetrics(report, layout === LAYOUTS.MAI ? 'MAI' : 'DO');
 
   clearReportRow(row, layout.lastReportColumn);
 
@@ -822,18 +958,24 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   setCell(row, fixed.machine, getMachineText(report));
   if (layout === LAYOUTS.MAI) {
     setCell(row, fixed.grindingSeconds, reportGrindingSeconds(report), '0.00');
+    if (normalizeCode(report.operation_mode) === 'MACHINE') {
+      const performance = report.machinePerformance ?? report.machine_performance;
+      const capacity = asNumber(report.machinePlannedOutput ?? report.machine_planned_output ?? performance?.maximum_output);
+      const status = report.runHoursStatus ?? performance?.runHoursStatus;
+      row.getCell(fixed.machine).note = 'KH máy: ' + (capacity === null ? 'Chưa xác định' : String(capacity)) + (status === 'MISSING_RUN_HOURS' ? '\nMISSING_RUN_HOURS' : '');
+    }
   }
   if (layout === LAYOUTS.DO) {
     setCell(row, fixed.relatedGrindingMachine, reportExtraValue(report, 'grinding_machine_no'));
   }
   setCell(row, fixed.shift, safeText(report.shift));
-  setCell(row, fixed.training, metrics.trainingPercent / 100, '0%');
+  setCell(row, fixed.training, metrics.trainingPercent === null ? null : metrics.trainingPercent / 100, '0%');
   setCell(row, fixed.totalTime, metrics.totalTime, '0.00');
   setCell(row, fixed.actualTime, metrics.actualTime, '0.00');
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
   setCell(row, fixed.deductionTotal, metrics.deductionTotal, '0.00');
   setCell(row, fixed.product, safeText(report.product_code || report.product_name));
-  setCell(row, fixed.standardOutput, metrics.standardOutput, '#,##0.000000');
+  setCell(row, fixed.standardOutput, metrics.plannedOutput, '#,##0.000000');
   setCell(row, fixed.actualOutput, metrics.actualOutput, '#,##0');
   setCell(row, fixed.achievement, metrics.achievement, '0.00%');
   setCell(row, fixed.workDate, toExcelDate(report.work_date), 'dd/mm/yyyy');
@@ -843,6 +985,24 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   setCell(row, fixed.ngRate, metrics.ngRate, '0.00%');
 
   writeDetailColumns(row, report, layout, deductionTypes, defectTypes);
+  if (layout === LAYOUTS.MAI && !report.legacyMaiMachine) {
+    row.getCell(9).value = asNumber(report.total_time);
+    row.getCell(10).value = metrics.actualTime !== null && metrics.actualTime >= 0 ? metrics.actualTime : null;
+    row.getCell(33).value = metrics.plannedOutput;
+    row.getCell(34).value = metrics.actualOutput;
+    row.getCell(35).value = metrics.achievement;
+    row.getCell(37).value = metrics.outputPerHour;
+  }
+  if (layout === LAYOUTS.MAI && report.legacyMaiMachine) {
+    const { run, plan } = report.legacyMaiMachine;
+    row.getCell(9).value = report.total_time;
+    row.getCell(10).value = run;
+    row.getCell(33).value = plan;
+    row.getCell(34).value = report.actual_output;
+    row.getCell(35).value = plan > 0 && report.actual_output !== null ? report.actual_output / plan : null;
+    row.getCell(37).value = run > 0 && report.actual_output !== null ? report.actual_output / run : null;
+    row.getCell(5).note = 'KH máy: ' + (plan === null ? 'Chưa xác định' : String(plan)) + '\nGiờ chạy máy: ' + (run === null ? 'Chưa xác định\nMISSING_RUN_HOURS' : String(run));
+  }
 }
 
 function isValidReport(report) {
@@ -898,6 +1058,94 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         || safeText(a.machine_no).localeCompare(safeText(b.machine_no), undefined, { numeric: true })
         || Number(a.id) - Number(b.id));
 
+    if (group.code === 'MAI_DO' && sheetConfig.layout === 'MAI') {
+      const maiReports = reports;
+      const yearMonth = `${year}-${month}`;
+      const workerSheet = workbook.addWorksheet('KH công nhân Mài');
+      workerSheet.addRow(['Ngày', 'Mã công nhân', 'Ca', 'ID báo cáo', 'Giờ thực tế', 'Định mức giờ', 'Tỷ lệ đào tạo', 'KH công nhân', 'TT', 'TT/KH']);
+      for (const report of maiReports) {
+        const hours = asNumber(report.actual_time);
+        const rate = asNumber(report.standard_output);
+        const training = asNumber(report.training_percent_snapshot);
+        const factor = training !== null && training >= 0 && training <= 100 ? training / 100 : null;
+        const output = asNumber(report.actual_output);
+        const target = calculateMaiDoTarget({ hours, hourlyStandard: rate, factor, output });
+        const row = workerSheet.addRow([dateKey(report.work_date), report.worker_code, report.shift, report.id,
+          hours, rate, factor, target.plannedOutput, output,
+          target.achievement]);
+        row.getCell(7).numFmt = '0%';
+        row.getCell(10).numFmt = '0.00%';
+      }
+      workerSheet.views = [{ state: 'frozen', ySplit: 1 }];
+      const workerSummary = workbook.addWorksheet('Tổng hợp KH CN Mài');
+      workerSummary.addRow(['Kỳ', 'Số báo cáo', 'KH công nhân', 'TT', 'TT/KH']);
+      const groups = new Map();
+      const accumulate = (key, plan, output) => {
+        const group = groups.get(key) || { count: 0, plan: 0, output: 0 };
+        group.count += 1;
+        group.plan = group.plan === null || plan === null ? null : group.plan + plan;
+        group.output = group.output === null || output === null || output < 0 ? null : group.output + output;
+        groups.set(key, group);
+      };
+      workerSheet.eachRow((row, index) => {
+        if (index === 1) return;
+        const plan = asNumber(row.getCell(8).value);
+        const output = asNumber(row.getCell(9).value);
+        accumulate(String(row.getCell(1).value), plan, output);
+        accumulate(yearMonth, plan, output);
+      });
+      for (const [key, group] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+        const row = workerSummary.addRow([key, group.count, group.plan, group.output,
+          group.plan > 0 && group.output !== null ? group.output / group.plan : null]);
+        row.getCell(5).numFmt = '0.00%';
+      }
+      workerSummary.views = [{ state: 'frozen', ySplit: 1 }];
+      const machineSheet = workbook.addWorksheet('KH máy Mài');
+      machineSheet.addRow(['Ngày', 'Máy', 'Mã sản phẩm', 'ID báo cáo', 'ID dòng máy', 'Giờ chạy máy', 'KH máy', 'TT', 'TT/KH', 'Trạng thái giờ chạy']);
+      const nullable = value => { const number = asNumber(value); return number !== null && number >= 0 ? number : null; };
+      for (const report of maiReports) {
+        if (normalizeCode(report.operation_mode) !== 'MACHINE') continue;
+        const lines = getMachineLines(report).slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || num(a.id) - num(b.id));
+        for (const line of lines.length ? lines : [null]) {
+          const hours = nullable(line?.actual_time_hours);
+          const rate = nullable(line?.standard_output);
+          const plan = nullable(line?.maximum_output) ?? (hours === null || rate === null ? null : hours * rate);
+          const output = line ? Math.max(0, num(line.ok_quantity)) + Math.max(0, num(line.ng_quantity)) : null;
+          const machine = String(line?.machine_code ?? report.machine_no ?? '').trim();
+          const product = String(line?.product_code ?? report.product_code ?? '').trim()
+            || String(line?.product_code ?? report.product_name ?? '').trim();
+          const row = machineSheet.addRow([dateKey(report.work_date), machine,
+            product, report.id, line?.id ?? null,
+            hours, plan, output, plan > 0 && output !== null ? output / plan : null,
+            hours === null ? 'MISSING_RUN_HOURS' : '']);
+          row.getCell(9).numFmt = '0.00%';
+        }
+      }
+      machineSheet.views = [{ state: 'frozen', ySplit: 1 }];
+    const machineSummary = workbook.addWorksheet('Tổng hợp KH máy Mài');
+    machineSummary.addRow(['Kỳ', 'Số dòng máy', 'Giờ chạy máy', 'KH máy', 'TT', 'TT/KH', 'Trạng thái giờ chạy']);
+    const machineGroups = new Map();
+    machineSheet.eachRow((row, index) => {
+      if (index === 1) return;
+      for (const key of [String(row.getCell(1).value), yearMonth]) {
+        const group = machineGroups.get(key) || { count: 0, hours: 0, plan: 0, output: 0 };
+        group.count++;
+        for (const [field, column] of [['hours', 6], ['plan', 7], ['output', 8]]) {
+          const value = asNumber(row.getCell(column).value);
+          group[field] = group[field] === null || value === null || value < 0 ? null : group[field] + value;
+        }
+        machineGroups.set(key, group);
+      }
+    });
+    for (const [key, group] of [...machineGroups].sort(([a], [b]) => a.localeCompare(b))) {
+      const row = machineSummary.addRow([key, group.count, group.hours, group.plan, group.output,
+        group.plan > 0 && group.output !== null ? group.output / group.plan : null,
+        group.hours === null ? 'MISSING_RUN_HOURS' : '']);
+      row.getCell(6).numFmt = '0.00%';
+    }
+    machineSummary.views = [{ state: 'frozen', ySplit: 1 }];
+    }
+
     const deductionTypes = uniqueBy(
       selected.flatMap((item) => item.deductionTypes || []),
       (item) => String(item.id || normalizeCode(item.deduction_code || item.code))
@@ -916,7 +1164,42 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
-    for (const report of reports) {
+    const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
+      if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
+      const nullable = value => { const number = asNumber(value); return number !== null && number >= 0 ? number : null; };
+      const lines = getMachineLines(report).slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || num(a.id) - num(b.id));
+      const parseDetail = value => {
+        if (Array.isArray(value)) return value;
+        try {
+          const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+          return Array.isArray(parsed) ? parsed : Array.isArray(parsed?.defects) ? parsed.defects : [];
+        } catch (_error) { return []; }
+      };
+      return (lines.length ? lines : [null]).map(line => {
+        const deductions = parseDetail(line?.deductions ?? line?.deductions_json).map(item => ({
+          deduction_type_id: Number(item?.deduction_type_id ?? item?.id) || undefined,
+          deduction_code: String(item?.deduction_code ?? item?.code ?? '').trim(),
+          deduction_name: String(item?.deduction_name ?? item?.name ?? '').trim(),
+          hours: Math.max(0, num(item?.hours ?? item?.time))
+        })).filter(item => item.hours > 0);
+        const deductionHours = deductions.length ? deductions.reduce((sum, item) => sum + item.hours, 0)
+          : Math.max(0, num(line?.deduction_time_hours), num(line?.adjustment_minutes) / 60);
+        const run = nullable(line?.actual_time_hours);
+        const rate = nullable(line?.standard_output);
+        const plan = nullable(line?.maximum_output) ?? (run === null || rate === null ? null : run * rate);
+        const ok = line ? Math.max(0, num(line.ok_quantity)) : null;
+        const ng = line ? Math.max(0, num(line.ng_quantity)) : null;
+        return { ...report, machine_no: line?.machine_code ?? report.machine_no,
+          product_code: line?.product_code ?? report.product_code, product_name: line?.product_code ?? report.product_name,
+          machineLines: line ? [line] : [], actual_time: run, total_time: nullable(line?.machine_time_hours),
+          deduction_time: line ? deductionHours : null, actual_output: line ? ok + ng : null,
+          tt_ok: ok, tt_ng: ng, standard_time_seconds: line?.standard_time_seconds,
+          deductions,
+          defects: parseDetail(line?.defects ?? line?.defects_json),
+          legacyMaiMachine: { run, plan } };
+      });
+    }) : reports;
+    for (const report of legacyReports) {
       const key = dateKey(report.work_date);
       const day = Number(key.slice(8, 10));
       if (!reportsByDay.has(day)) reportsByDay.set(day, []);
@@ -934,6 +1217,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         writeRow(sheet, block.startRow + index, report, layout, deductionTypes, defectTypes, index + 1);
       });
     }
+    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiDailySnapshot(workbook); guardMaiMonthlySnapshot(workbook, reports); guardMaiLinkedSummary(workbook); guardMaiMixedBasis(workbook, reports); labelMaiLegacySummary(workbook); }
   }
 
   const buffer = Buffer.from(await workbook.xlsx.writeBuffer());

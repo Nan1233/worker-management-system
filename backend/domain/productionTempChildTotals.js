@@ -1,8 +1,16 @@
 'use strict';
+const {shortageHours,countedNg}=require('../../shared/inspectionK2Workbook.cjs');
+const {validProcessQuantity,quantityUnits}=require('../../shared/productionMetricPrimitives.cjs');
 
 const validateChildTotals = (data, defects, deductions) => {
-    const expectedNg = Math.max(0, Math.trunc(Number(data?.tt_ng || 0) || 0));
-    const actualNg = defects.reduce((sum, item) => sum + Math.max(0, Math.trunc(Number(item.quantity) || 0)), 0);
+    const k2 = Number(data?.process_id) === 5 ? shortageHours(data.extra_data) : {present:false,valid:true};
+    if (!k2.valid || (k2.present && (!validProcessQuantity(data.tt_ng,'K2') || defects.some(item=>!validProcessQuantity(item.quantity,'K2'))))) {
+        throw Object.assign(new Error('Dữ liệu NG Kiểm 2 không hợp lệ'),{status:422,code:'NG_DETAIL_QUANTITY_INVALID',isPublic:true});
+    }
+    const can = Number(data?.process_id) === 8;
+    if (can && (!validProcessQuantity(data.tt_ng ?? 0, "CAN") || defects.some(item => !validProcessQuantity(item.quantity, "CAN")))) throw Object.assign(new Error("Dữ liệu NG Cán không hợp lệ"), {status:422,code:"NG_DETAIL_QUANTITY_INVALID",isPublic:true});
+    const expectedNg = can ? quantityUnits(data.tt_ng ?? 0, "CAN") / 100 : Math.max(0, Math.trunc(Number(data?.tt_ng || 0) || 0));
+    const actualNg = can ? defects.reduce((sum,item) => sum + quantityUnits(item.quantity, "CAN"), 0) / 100 : k2.present ? countedNg(defects) : defects.reduce((sum, item) => sum + Math.max(0, Math.trunc(Number(item.quantity) || 0)), 0);
     if (expectedNg !== actualNg) {
         console.warn("[KTC][REPORT] child totals rejected", JSON.stringify({
             code: "NG_DETAIL_TOTAL_MISMATCH",

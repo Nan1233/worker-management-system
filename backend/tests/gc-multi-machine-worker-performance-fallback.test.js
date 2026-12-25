@@ -37,3 +37,18 @@ test('manual-mode report (no machine lines) keeps using report.actual_time direc
   assert.equal(result.performanceMode, 'MANUAL');
   assert.equal(result.workerPerformance.actual_worker_hours, 7.5);
 });
+
+test('GC MACHINE without saved machine lines exposes unknown physical output', () => {
+  const result = calculateReportPerformance({
+    report: { process_code: 'GC', process_id: 1, operation_mode: 'MACHINE',
+      actual_time: 0, worker_group_total_hours: 8, worker_group_deduction_hours: 1 },
+    machineLines: []
+  });
+  assert.equal(result.machinePerformance.total_machine_hours, null);
+  assert.equal(result.machinePerformance.total_ok, null);
+  assert.equal(result.machinePerformance.total_ng, null);
+  assert.equal(result.machinePerformance.physical_output, null);
+  assert.equal(result.machinePerformance.counted_output, null);
+  assert.equal(result.machinePerformance.efficiency_percent, null);
+  assert.equal(result.workerPerformance.actual_worker_hours, 7);
+});

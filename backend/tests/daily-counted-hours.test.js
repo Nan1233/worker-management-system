@@ -2,26 +2,25 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildDailyCountedHoursSql, queryCountedDailyHours } = require('../utils/dailyCountedHours');
+const { buildDailyCountedHoursSql, queryCountedDailyHours, queryCountedDailyHoursSummary } = require('../utils/dailyCountedHours');
 
 const flat = (sql) => sql.replace(/\s+/g, ' ');
 
-test('GC reports with machine lines count MAX(machine - deduction) of their lines, never parent actual_time', () => {
+test('GC MACHINE counts independent worker group hours and preserves unknown groups', () => {
   const sql = flat(buildDailyCountedHoursSql());
-  // approved + temp branches both use machine lines for GC
-  assert.match(sql, /p\.process_code='GC' AND EXISTS \(SELECT 1 FROM production_report_machine_lines ml WHERE ml\.report_id=pr\.id\) THEN COALESCE\(\(SELECT MAX\(GREATEST\(0, ml\.machine_time_hours - ml\.deduction_time_hours\)\)/);
-  assert.match(sql, /p\.process_code='GC' AND EXISTS \(SELECT 1 FROM production_temp_machine_lines ml WHERE ml\.temp_report_id=pr\.id\) THEN COALESCE\(\(SELECT MAX\(GREATEST\(0, ml\.machine_time_hours - ml\.deduction_time_hours\)\)/);
-  // other processes (and GC without lines) count parent actual_time
-  assert.equal((sql.match(/ELSE COALESCE\(pr\.actual_time,0\) END AS counted_hours/g) || []).length, 2);
-  // split GC groups are counted once (MAX per gc_group_request_id), so parent + children are not double counted
-  assert.match(sql, /GROUP BY group_key/);
+  assert.equal((sql.match(/FROM gc_worker_report_groups g/g) || []).length, 2);
+  assert.equal((sql.match(/g.worker_total_hours-g.worker_deduction_hours/g) || []).length, 2);
+  assert.match(sql, /COUNT\(\*\)-COUNT\(group_hours\) AS unknown_groups/);
+  assert.match(sql, /BINARY CONCAT\('GC_GROUP:'/);
   assert.match(sql, /MAX\(counted_hours\) AS group_hours/);
-  assert.match(sql, /\$\.gc_group_request_id/);
-  // statuses: approved (not deleted) + pending/need_fix temp; rejected temp reports do not count
-  assert.match(sql, /pr\.status <> 'deleted'/);
+  assert.match(sql, /pr\.status = 'approved'/);
   assert.match(sql, /pr\.status IN \('pending','need_fix'\)/);
+  assert.doesNotMatch(sql, /machine_time_hours/);
 });
-
+test('unknown GC group does not erase known worker subtotal or become a complete total', async () => {
+  const run = async () => [{ counted_hours: '7.5000', unknown_groups: '2' }];
+  assert.deepEqual(await queryCountedDailyHoursSummary(run, {workerId: 12, workDate: '2026-11-04'}), {knownHours:7.5, unknownGroups:2, complete:false});
+});
 test('report being edited is excluded from the temp branch only when an id is given', async () => {
   const calls = [];
   const run = async (sql, params) => { calls.push({ sql: flat(sql), params }); return [{ counted_hours: '7.5000' }]; };
@@ -54,8 +53,22 @@ test('/daily-hours endpoint uses the shared query and validates the optional edi
   const block = fs.readFileSync(path.join(__dirname, '..', 'controllers', 'productionDailyHoursController.js'), 'utf8');
   const readService = fs.readFileSync(path.join(__dirname, '..', 'services', 'productionDailyHoursReadService.js'), 'utf8');
   assert.match(block, /getDailyHours\(\{ workerId, workDate, excludeTempReportId \}\)/);
-  assert.match(readService, /queryCountedDailyHours\(/);
+  assert.match(readService, /queryCountedDailyHoursSummary\(/);
   assert.match(block, /exclude_report_id/);
   assert.match(readService, /limit_hours: 12/);
   assert.doesNotMatch(block, /SUM\(COALESCE\(actual_time/, 'must not sum parent actual_time only');
+});
+
+test('GC group joins must match shift, and only GC MACHINE may use grouped identity', () => {
+  const sql = flat(buildDailyCountedHoursSql());
+  assert.equal(sql.split('g.shift=pr.shift').length - 1, 2);
+  assert.equal(sql.split("CASE WHEN p.process_code='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND JSON_TYPE").length - 1, 2);
+  assert.equal((sql.match(/FROM gc_worker_report_groups g/g) || []).length, 2);
+});
+
+test('invalid GC worker deductions stay unknown instead of becoming zero hours', () => {
+  const sql=flat(buildDailyCountedHoursSql());
+  assert.equal(sql.split('g.worker_deduction_hours>g.worker_total_hours').length-1,2);
+  assert.equal(sql.split('THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END').length-1,2);
+  assert.equal(sql.includes('GREATEST(0,g.worker_total_hours-g.worker_deduction_hours)'),false);
 });

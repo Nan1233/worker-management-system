@@ -1,3 +1,6 @@
+const { shortageHours, countedNg, FIELD, validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
+const gcAccounting = require("../services/gcAccountingSnapshotService");
+const { parseExtraData, validProcessQuantity, quantityUnits } = require("../../shared/productionMetricPrimitives.cjs");
 const { checkDailyHours } = require("./productionTempDailyHoursPolicy");
 const AuditService = require("../services/auditService");
 const createModel = require("./productionTempCreateModel");
@@ -69,6 +72,17 @@ module.exports = {
                 const error = new Error("Báo cáo đã thay đổi sau khi bạn mở. Hãy tải lại dữ liệu trước khi sửa hoặc gửi lại.");
                 error.status = 409; error.code = "TEMP_REPORT_VERSION_CONFLICT"; throw error;
             }
+            gcAccounting.assertIndividualGcEdit(current,data);
+            const k2 = Number(current.process_id) === 5;
+            const oldF = k2 ? shortageHours(current.extra_data) : {present:false,valid:true};
+            const nextF = k2 && Object.hasOwn(data,'extra_data') ? shortageHours(data.extra_data) : {present:false,valid:true};
+            if (!oldF.valid || !nextF.valid) throw Object.assign(new Error('Metadata Kiểm 2 không hợp lệ'),{status:422,isPublic:true});
+            const explicitK2 = k2 && (oldF.present || nextF.present);
+            if (explicitK2 && Object.hasOwn(data,'extra_data')) data.extra_data = {...parseExtraData(current.extra_data,true),...parseExtraData(data.extra_data,true),[FIELD]:nextF.present?nextF.value:oldF.value};
+            if (Object.prototype.hasOwnProperty.call(data,"extra_data")) {
+                const extra=require('../services/submissionRequestFingerprint').preserveFingerprint(current.extra_data,data.extra_data);
+                data.extra_data = JSON.stringify(Number(current.process_id)===1?gcAccounting.preserveGroupIdentity(parseExtraData(current.extra_data,true),extra):extra);
+            }
             const resubmittingRejected = isWorkerEdit && current.status === "rejected";
             // The row was just read FOR UPDATE above; reuse it instead of a second identical SELECT.
             const oldSnapshot = await AuditService.loadTempReportSnapshot(id, connection, { report: current });
@@ -77,6 +91,10 @@ module.exports = {
             const hasMachineLines = Object.prototype.hasOwnProperty.call(data, "machine_lines");
             const deductions = Array.isArray(data.deductions) ? data.deductions : [];
             const defects = Array.isArray(data.defects) ? data.defects : [];
+            const can = Number(current.process_id) === 8;
+            if (can && defects.some(item => !validProcessQuantity(item?.quantity, "CAN"))) {
+                throw Object.assign(new Error("Chi tiết NG Cán không hợp lệ"), {status:422,code:"NG_DETAIL_QUANTITY_INVALID",isPublic:true});
+            }
             await require("../services/customReportCategoryService").ensureCustomReportCategories({
                 processId: Number(current.process_id), defects, deductions,
                 query: (sql, params) => query(connection, sql, params),
@@ -125,7 +143,7 @@ module.exports = {
                 const requestedId = Number(item.defect_type_id) || 0;
                 const master = (requestedId && defectById.get(requestedId)) || defectByName.get(String(item.defect_name || "").trim());
                 if (!master) throw new Error(`Loại NG "${String(item.defect_name || "").trim() || "không xác định"}" không tồn tại trong công đoạn`);
-                return { defect_type_id: Number(master.id), quantity: Math.max(0, Math.trunc(Number(item.quantity) || 0)) };
+                return { defect_type_id: Number(master.id), quantity: can ? quantityUnits(item.quantity, "CAN") : Math.max(0, Math.trunc(Number(item.quantity) || 0)) };
             });
             const deductionTotals = new Map();
             for (const item of normalizedDeductions) deductionTotals.set(item.deduction_type_id, (deductionTotals.get(item.deduction_type_id) || 0) + item.hours);
@@ -134,11 +152,11 @@ module.exports = {
             const defectTotals = new Map();
             for (const item of normalizedDefects) defectTotals.set(item.defect_type_id, (defectTotals.get(item.defect_type_id) || 0) + item.quantity);
             normalizedDefects.length = 0;
-            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: Math.trunc(quantity) })));
+            normalizedDefects.push(...[...defectTotals.entries()].filter(([, value]) => value > 0).map(([defect_type_id, quantity]) => ({ defect_type_id, quantity: can ? quantity / 100 : Math.trunc(quantity) })));
             if (hasDeductions) {
                 data.deduction_time = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
                 data.actual_time = Math.max(0, Number(Object.prototype.hasOwnProperty.call(data, "actual_time") ? data.actual_time : current.actual_time) || 0);
-                data.total_time = data.actual_time + data.deduction_time;
+                if (!explicitK2) data.total_time = data.actual_time + data.deduction_time;
             }
             // Machine reports: NG lives on the machine lines and the controller already set tt_ng to their
             // total. The parent defect list is only the worker-declared list and must not overwrite it
@@ -146,12 +164,79 @@ module.exports = {
             const machineLinesOwnNg = (hasMachineLines && Array.isArray(data.machine_lines) && data.machine_lines.length > 0)
                 || (!hasMachineLines && String(current.operation_mode || "").toUpperCase() === "MACHINE");
             if (hasDefects) {
-                if (!machineLinesOwnNg) data.tt_ng = normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
+                if (!machineLinesOwnNg) data.tt_ng = explicitK2 ? countedNg(normalizedDefects.map(item=>({...item,defect_name:defectById.get(Number(item.defect_type_id))?.defect_name}))) : can ? normalizedDefects.reduce((sum, item) => sum + quantityUnits(item.quantity, "CAN"), 0) / 100 : normalizedDefects.reduce((sum, item) => sum + item.quantity, 0);
                 if (!hasMachineLines) {
                     // The normalized defect ids all came from defectMaster above.
                     const calculationDefects = normalizedDefects.map((item) => ({ ...item, defect_code: defectById.get(Number(item.defect_type_id))?.defect_code || null, defect_name: defectById.get(Number(item.defect_type_id))?.defect_name || null }));
-                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects });
-                    data.tt_ok = output.ttOk; data.actual_output = output.actualOutput;
+                    const output = recalculateReportOutput({ ttOk: Object.prototype.hasOwnProperty.call(data, "tt_ok") ? Number(data.tt_ok || 0) : Number(current.tt_ok || 0), defects: calculationDefects, processId: current.process_id });
+                    data.tt_ok = output.ttOk; data.actual_output = explicitK2 && !machineLinesOwnNg ? output.ttOk + data.tt_ng : output.actualOutput;
+                }
+            }
+            // Resolve from the persisted process ID, not a caller-supplied hint:
+            // an incorrect options.processCode must never bypass XLBV mapping.
+            const processRows = await query(connection, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(current.process_id)]);
+            const resolvedProcessCode = String(processRows?.[0]?.process_code || '').trim().toUpperCase();
+            const persistedExtra = parseExtraData(current.extra_data, true);
+            const patchExtra = Object.hasOwn(data, "extra_data") ? parseExtraData(data.extra_data, true) : {};
+            // A legacy or incorrectly reassigned row carrying an XLBV mapping
+            // must never be edited as an ordinary process. Do not infer a new
+            // classification or strip the historical snapshot.
+            if (resolvedProcessCode !== "XLBV"
+                && (Object.hasOwn(persistedExtra, "xlbv_mapping_v1")
+                    || Object.hasOwn(patchExtra, "xlbv_mapping_v1"))) {
+                throw Object.assign(new Error('Báo cáo chứa mapping XLBV nhưng công đoạn không khớp'), {
+                    status: 422, code: 'XLBV_TEMP_PROCESS_MAPPING_CONFLICT', isPublic: true
+                });
+            }
+            // Rebuild XLBV v1 from the worker's explicit classification and the
+            // final edited quantities, never accept a stale/client-injected snapshot.
+            if (resolvedProcessCode === "XLBV") {
+                const oldExtra = parseExtraData(current.extra_data, true);
+                const incomingExtra = Object.hasOwn(data, "extra_data") ? parseExtraData(data.extra_data, true) : {};
+                const extra = { ...oldExtra, ...incomingExtra };
+                const classification = String(extra.xlbv_classification || "").trim().toUpperCase();
+                if (classification) {
+                    const { validate } = require('../../shared/xlbvMappingCandidate.cjs');
+                    const { canonicalXlbvDecimals } = require('../../shared/xlbvDecimalSnapshot.cjs');
+                    const next = { ...current, ...data };
+                    const canonical = canonicalXlbvDecimals(next);
+                    for (const key of ['actual_time', 'standard_output', 'training_percent_snapshot']) {
+                        if (Object.prototype.hasOwnProperty.call(data, key)) data[key] = canonical[key];
+                        next[key] = canonical[key];
+                    }
+                    const rawEligible = String(extra.xlbv_eligible_hours ?? "").trim();
+                    const mapping = {
+                        version: "xlbv-v1", maxReportHours: 12, classification,
+                        workerHours: Number(next.actual_time),
+                        eligibleHours: classification === "DIRECT" ? (rawEligible === "" ? NaN : Number(rawEligible)) : 0,
+                        trainingFactor: Number(next.training_percent_snapshot) / 100,
+                        hourlyRate: Number(next.standard_output) || 0,
+                        output: Number(next.actual_output) || 0,
+                        ok: Number(next.tt_ok) || 0,
+                        ng: Number(next.tt_ng) || 0,
+                        description: String(extra.xlbv_work_description || "").trim()
+                    };
+                    if (!validate(mapping, { maxReportHours: mapping.maxReportHours })) {
+                        throw Object.assign(new Error('Dữ liệu phân loại XLBV sau chỉnh sửa không hợp lệ'), {
+                            status: 422, code: 'INVALID_XLBV_EDIT_MAPPING', isPublic: true
+                        });
+                    }
+                    extra.xlbv_mapping_v1 = mapping;
+                    data.extra_data = JSON.stringify(extra);
+                } else {
+                    throw Object.assign(new Error('Thiếu phân loại XLBV khi chỉnh sửa'), {
+                        status: 422, code: 'XLBV_EDIT_CLASSIFICATION_REQUIRED', isPublic: true
+                    });
+                }
+            }
+            if (explicitK2) {
+                if (!validateK2Hours({...current,...data}).valid) throw Object.assign(new Error('Giờ Kiểm 2 không hợp lệ'),{status:422,isPublic:true});
+                if (!machineLinesOwnNg && !hasDefects && Object.prototype.hasOwnProperty.call(data, 'tt_ok')) {
+                    const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
+                    if (!validProcessQuantity(current.tt_ng, 'K2') || !validProcessQuantity(data.tt_ok, 'K2')) {
+                        throw Object.assign(new Error('Sản lượng Kiểm 2 đã lưu không hợp lệ'), {status:422,isPublic:true});
+                    }
+                    data.actual_output = Number(data.tt_ok) + Number(current.tt_ng);
                 }
             }
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
@@ -159,19 +244,40 @@ module.exports = {
             let normalizedMachineLines = null;
             // The controller already resolved the process code from the same report row; only query when a
             // direct caller did not provide it.
-            const processRows = options.processCode
-                ? [{ process_code: options.processCode }]
-                : await query(connection, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(current.process_id)]);
+
             const isParallelMachineProcess = ["GC", "MAI"].includes(String(processRows?.[0]?.process_code || "").trim().toUpperCase());
             if (hasMachineLines) {
                 // The controller validated these exact lines moments ago in the same request (options.machineLinesValidated);
                 // repeating the master-data reads here only burns Worker subrequests. The locked capacity check below
                 // still runs inside the transaction. Direct callers keep the full validation.
-                const validation = options.machineLinesValidated === true && Array.isArray(data.machine_lines)
+                const validation = options.machineLinesValidated === true && String(processRows?.[0]?.process_code || '').trim().toUpperCase() !== 'MAI' && Array.isArray(data.machine_lines)
                     ? { valid: true, lines: data.machine_lines, errors: {} }
-                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate });
+                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [] });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                if (String(processRows?.[0]?.process_code || "").trim().toUpperCase() === "MAI") {
+                    // Preserve saved historical KH and standard on an unchanged run.
+                    const history = Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : [];
+                    const key = line => String(line.machine_code || "").trim().toUpperCase() + "\u0000" + String(line.product_code || "").trim();
+                    const byKey = new Map(history.map(line => [key(line), line]));
+                    normalizedMachineLines = normalizedMachineLines.map(line => {
+                        const prior = byKey.get(key(line));
+                        if (!prior) return line;
+                        const num = value => value == null || String(value).trim() === "" ? null : Number(value);
+                        const oldRun = num(prior.actual_time_hours);
+                        const newRun = num(line.actual_time_hours);
+                        const sameGross = Number(prior.machine_time_hours) === Number(line.machine_time_hours);
+                        const sameDeduction = Number(prior.deduction_time_hours) === Number(line.deduction_time_hours);
+                        const unchanged = sameGross && sameDeduction && oldRun === newRun;
+                        const run = unchanged ? oldRun : newRun;
+                        const rate = num(prior.standard_output);
+                        return { ...line, actual_time_hours: run, maximum_output: unchanged ? prior.maximum_output : (run === null || rate === null ? null : run * rate),
+                            earned_standard_hours: Number(prior.standard_output) > 0 ? Number(line.counted_output) / Number(prior.standard_output) : 0,
+                            standard_output: prior.standard_output, standard_time_seconds: prior.standard_time_seconds,
+                            standard_source: prior.standard_source, product_standard_id: prior.product_standard_id,
+                            standard_version_id: prior.standard_version_id, machine_standard_id: prior.machine_standard_id };
+                    });
+                }
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const nextWorkerId = Number(data.worker_id || current.worker_id);
                 const previousCodes = Array.isArray(oldSnapshot?.machine_lines)
@@ -209,7 +315,20 @@ module.exports = {
                     : await query(connection, `SELECT machine_code, machine_time_hours, deduction_time_hours FROM production_temp_machine_lines WHERE temp_report_id=?`, [id]);
                 dailyHoursMachineLines = storedLines.map(line => ({ machine_code: line.machine_code, machine_time_hours: Number(line.machine_time_hours || 0), deduction_time_hours: Number(line.deduction_time_hours || 0) }));
             }
-            await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], isParallelMachineProcess, excludeTempReportId: id });
+            if (gcAccounting.isGcMachine(current)) {
+                // A single machine child does not change independent worker-group hours.
+                // Re-admitting a rejected child can bring its group back into the daily total.
+                const groupId = gcAccounting.groupId(current);
+                if (resubmittingRejected && groupId) {
+                    const group = await require("./gcAccountingModel").readWorkerGroup(connection,current.worker_id,groupId,{lock:true});
+                    if (group) await require("../services/gcGroupHoursValidator").validateGcGroupHours(connection,{
+                        workerId:current.worker_id,requestId:groupId,workDate:nextWorkDate,shift:current.shift,
+                        workerTotalHours:group.worker_total_hours,workerDeductionHours:group.worker_deduction_hours
+                    });
+                }
+            } else {
+                await checkDailyHours(connection, { workerId: current.worker_id, workDate: nextWorkDate, incomingActualHours: nextActualTime, incomingMachineLines: dailyHoursMachineLines || [], processCode:String(processRows?.[0]?.process_code || '').trim().toUpperCase(), operationMode:String(data.operation_mode ?? current.operation_mode ?? ''), isParallelMachineProcess, excludeTempReportId: id });
+            }
             const changes = editableFields.filter(field => Object.prototype.hasOwnProperty.call(data, field)).filter(field => String(current[field] ?? "") !== String(data[field] ?? ""));
             const detailChanged = hasDeductions || hasDefects || hasMachineLines;
             if (changes.length === 0 && !detailChanged) {
@@ -245,7 +364,7 @@ module.exports = {
             if (hasMachineLines) {
                 const nextShift = Object.prototype.hasOwnProperty.call(data, "shift") ? data.shift : current.shift;
                 const preserveEventLinks = String(nextWorkDate).slice(0,10) === String(current.work_date).slice(0,10) && String(nextShift || "").trim() === String(current.shift || "").trim();
-                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { preserveEventLinks, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
+                await createModel.replaceMachineLines(id, normalizedMachineLines || [], connection, { preserveEventLinks, processId: current.process_id, oldLines: Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : undefined });
             }
             // Rows this edit did not touch (or touched from empty to empty) are identical to the "before" snapshot read in
             // this same transaction under the report row lock, so they are not read a second time.

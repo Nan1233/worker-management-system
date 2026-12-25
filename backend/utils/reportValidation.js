@@ -1,3 +1,4 @@
+const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
 const { calculateActualOutput } = require('./outputCalculation');
 const { normalizeTrainingPercent } = require('./trainingPercent');
 const { getProcessMachinePolicy } = require('../domain/processMachinePolicy');
@@ -115,7 +116,8 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const workTypeForPolicy = normalizeWorkCode(payload.work_type || payload.workType || payload.extra_data?.work_type || payload.extra_data?.workType);
     const productWorkCode = normalizeWorkCode(productCodeForPolicy);
     const isGcNonProductWork = isImplicitGcNonProductWork(payload);
-    const isNonProductWork = Number(payload.process_id) === 60006 || Number(payload.process_id) === 30002 ||
+    const isXlbvNonProduct = options.xlbvNonProduct === true && getProcessMachinePolicy(payload.process_id).code === 'XLBV';
+    const isNonProductWork = isXlbvNonProduct || Number(payload.process_id) === 60006 || Number(payload.process_id) === 30002 ||
         String(payload.process_code || payload.extra_data?.process_code || '').trim().toUpperCase() === 'CVK' ||
         payload.extra_data?.non_product_work === true || payload.non_product_work === true ||
         isGcNonProductWork;
@@ -176,14 +178,35 @@ const validateProductionReport = (payload = {}, options = {}) => {
         errors.tt_ok = 'Phải nhập sản lượng OK hoặc NG lớn hơn 0';
     }
     if (totalTime > MAX_TOTAL_TIME_HOURS) errors.total_time = 'Tổng thời gian không được vượt quá 12 giờ';
-    if (Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
+    const k2 = getProcessMachinePolicy(payload.process_id).code === 'K2' ? validateK2Hours(payload) : {legacy:true,valid:true};
+    const explicitK2 = !k2.legacy;
+    if (!k2.valid) errors.extra_data = 'Thiếu sản lượng Kiểm 2 hoặc thời gian V-F không hợp lệ';
+    // Explicit K2 has exactly one machine line. Its V/W/E must agree with
+    // the parent; authoritative deduction and defect identities are resolved below
+    // in the machine-line service, not from untrusted client labels.
+    if (explicitK2 && isMachineReport) {
+        const lines = payload.machine_lines;
+        if (!Array.isArray(lines) || lines.length !== 1) {
+            errors.machine_lines = 'Kiểm 2 yêu cầu đúng một dòng máy';
+        } else {
+            const line = lines[0] || {};
+            const sameHours = (value, expected) => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) &&
+                Number.isFinite(Number(value)) && Math.abs(Number(value) - expected) <= EPSILON;
+            if (!sameHours(line.machine_time_hours, totalTime) ||
+                !sameHours(line.actual_time_hours, actualTime) ||
+                !sameHours(line.deduction_time_hours, deductionTime)) {
+                errors.machine_lines = 'Giờ máy Kiểm 2 phải khớp V, W và E của báo cáo';
+            }
+        }
+    }
+    if (!explicitK2 && Math.abs(totalTime - (actualTime + deductionTime)) > EPSILON) {
         errors.total_time = 'Tổng thời gian phải bằng thời gian làm thực tế cộng thời gian trừ';
     }
     const defects = normalizeDetails(payload.defects || [], 'defect_type_id', 'quantity', 'defects', errors);
     // GC machine-line reports validate output per machine/product in
     // machineLineValidationService; never apply the parent single-product formula.
     if (!isMachineReport && !isGiaCongMachineReport && options.skipActualOutputFormula !== true) {
-        const expectedActualOutput = calculateActualOutput({ ttOk, defects });
+        const expectedActualOutput = explicitK2 ? ttOk + ttNg : calculateActualOutput({ ttOk, defects });
         if (Math.abs(actualOutput - expectedActualOutput) > EPSILON) {
             errors.actual_output = 'Sản lượng thực tế phải bằng TT OK cộng toàn bộ NG';
         }
@@ -196,11 +219,12 @@ const validateProductionReport = (payload = {}, options = {}) => {
     const defectTotal = defects.reduce((sum, item) => sum + item.quantity, 0);
     const normalizedDeductionTotal = deductions.reduce((sum, item) => sum + item.hours, 0);
 
-    if (!isMachineReport && Math.abs(defectTotal - ttNg) > EPSILON) {
+    if (!explicitK2 && !isMachineReport && Math.abs(defectTotal - ttNg) > EPSILON) {
         errors.tt_ng = 'TT NG phải bằng tổng số lượng trong chi tiết lỗi';
     }
 
-    if (Math.abs(finiteMinutes(normalizedDeductionTotal) - finiteMinutes(deductionTime)) > 1) {
+    if (explicitK2 && Math.abs(actualOutput - ttOk - ttNg) > EPSILON) errors.actual_output = 'TT phải bằng OK cộng NG được tính';
+    if (!(explicitK2 && isMachineReport && deductions.length === 0) && Math.abs(finiteMinutes(normalizedDeductionTotal) - finiteMinutes(deductionTime)) > 1) {
         errors.deduction_time = 'Thời gian trừ phải bằng tổng thời gian trong chi tiết khấu trừ';
     }
 

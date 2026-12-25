@@ -7,11 +7,11 @@ import { getStoredUser } from "../../utils/authStorage";
 import "./Dashboard.css";
 
 type PeriodKey = "today" | "yesterday" | "last7" | "thisMonth" | "lastMonth";
-type DailyReport = { work_date: string; report_count: number; ok: number; ng: number };
+type DailyReport = { work_date: string; report_count: number; ok: number | null; ng: number | null };
 type DashboardSummary = {
-  pending_count: number; approved_count: number; total_ok: number; total_ng: number;
+  pending_count: number; approved_count: number; total_ok: number | null; total_ng: number | null;
   daily_summary?: DailyReport[];
-  worker_performance?: { actual_worker_hours: number };
+  worker_performance?: { actual_worker_hours: number | null };
 };
 type PendingReport = {
   id: number; work_date?: string; worker_name?: string; full_name?: string;
@@ -28,7 +28,7 @@ const safeNumber = (value: unknown) => {
   return Number.isFinite(number) ? Math.max(0, number) : 0;
 };
 const numberFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
-const fmt = (value: unknown) => numberFormat.format(safeNumber(value));
+const fmt = (value: unknown) => value == null ? "—" : numberFormat.format(safeNumber(value));
 const isoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function rangeFor(period: PeriodKey) {
@@ -150,10 +150,10 @@ export default function Dashboard() {
       .slice(-10);
   }, [summary.daily_summary]);
   const maxDaily = Math.max(1, ...days.map(item => safeNumber(item.ok) + safeNumber(item.ng)));
-  const ok = safeNumber(summary.total_ok);
-  const ng = safeNumber(summary.total_ng);
-  const total = ok + ng;
-  const hours = safeNumber(summary.worker_performance?.actual_worker_hours);
+  const ok = summary.total_ok;
+  const ng = summary.total_ng;
+  const total = ok === null || ng === null ? null : ok + ng;
+  const hours = summary.worker_performance?.actual_worker_hours ?? null;
   const rangeLabel = `${dateText(from)} – ${dateText(to)}`;
   const refreshAll = () => { setRetryKey(value => value + 1); };
 
@@ -197,7 +197,7 @@ export default function Dashboard() {
     <section className="dashboard-kpi-row dashboard-kpi-row-compact" aria-label="Các chỉ số sản xuất">
       <article className="dashboard-kpi-card"><span><PackageCheck size={18}/></span><div><small>Sản lượng OK</small><strong>{fmt(ok)}</strong></div></article>
       <article className="dashboard-kpi-card"><span><AlertTriangle size={18}/></span><div><small>Sản lượng NG</small><strong>{fmt(ng)}</strong></div></article>
-      <article className="dashboard-kpi-card"><span><Clock3 size={18}/></span><div><small>Tổng giờ công</small><strong>{fmt(hours)} <em>giờ</em></strong></div></article>
+      <article className="dashboard-kpi-card"><span><Clock3 size={18}/></span><div><small>Tổng giờ công</small><strong>{hours===null?"—":fmt(hours)} <em>giờ</em></strong></div></article>
       <article className="dashboard-kpi-card"><span><ClipboardCheck size={18}/></span><div><small>Chờ duyệt</small><strong>{fmt(summary.pending_count)}</strong></div></article>
     </section>
     <section className="dashboard-compact-main">
@@ -208,20 +208,20 @@ export default function Dashboard() {
         <div className="dashboard-daily-legend"><span><i className="daily-ok-dot"/>OK</span><span><i className="daily-ng-dot"/>NG</span></div>
         {days.length ? <div className="dashboard-daily-chart" role="img" aria-label={`Sản lượng theo ${days.length} ngày gần nhất trong kỳ đã chọn`}>
           {days.map(day => {
-            const dailyOk = safeNumber(day.ok), dailyNg = safeNumber(day.ng), value = dailyOk + dailyNg;
+            const dailyOk = day.ok, dailyNg = day.ng, value = dailyOk === null || dailyNg === null ? null : dailyOk + dailyNg;
             return <div className="dashboard-daily-column" key={day.work_date}
               title={`${dateText(day.work_date)} · OK ${fmt(dailyOk)} · NG ${fmt(dailyNg)}`}>
               <strong>{fmt(value)}</strong>
               <div className="dashboard-daily-stack">
-                <i className="daily-ok-bar" style={{ height: `${dailyOk / maxDaily * 100}%` }}/>
-                <i className="daily-ng-bar" style={{ height: `${dailyNg / maxDaily * 100}%` }}/>
+                {dailyOk !== null && <i className="daily-ok-bar" style={{ height: `${dailyOk / maxDaily * 100}%` }}/>}
+                {dailyNg !== null && <i className="daily-ng-bar" style={{ height: `${dailyNg / maxDaily * 100}%` }}/>}
               </div>
               <span className="dashboard-chart-date">{dateText(day.work_date)}</span>
             </div>;
           })}
         </div> : <div className="dashboard-compact-empty"><BarChart3 size={24}/><strong>Chưa có dữ liệu sản lượng</strong><span>Không có báo cáo sản xuất trong khoảng thời gian đã chọn.</span></div>}
         <div className="dashboard-daily-summary"><span>Tổng sản lượng: <b>{fmt(total)}</b></span>
-          <span>Tỷ lệ NG: <b>{total ? fmt(ng / total * 100) : "0"}%</b></span>
+          <span>Tỷ lệ NG: <b>{total === null || ng === null ? "—" : `${total > 0 ? fmt(ng / total * 100) : "0"}%`}</b></span>
         </div>
       </article>
       <article className="dashboard-panel dashboard-focus-panel">

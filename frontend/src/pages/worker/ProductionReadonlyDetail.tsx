@@ -70,6 +70,11 @@ export default function ProductionReadonlyDetail() {
   if (error) return <main className="worker-form-page"><div className="rod-shell"><div className="rod-card rod-error">{error}</div></div></main>;
 
   const r = report || {};
+  const code = String(r.process_code || '').trim().toUpperCase();
+  const isMai = code === 'MAI' || (!code && Number(r.process_id) === 2);
+  const nullable = (v: any) => v == null || String(v).trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+  const training = nullable(r.training_percent_snapshot);
+  const maiTraining = training !== null && training >= 0 && training <= 100 ? training : null;
   const machineLines = Array.isArray(r.machine_lines) ? r.machine_lines : [];
   const isGcMachineReport = String(r.process_code || "").trim().toUpperCase() === "GC" && machineLines.length > 0;
   const workerDefects = getWorkerDeclaredDefects<any>(r);
@@ -93,7 +98,7 @@ export default function ProductionReadonlyDetail() {
 
     <section className="rod-card"><div className="rod-heading"><b>{r.full_name || r.worker_name || "Công nhân"}</b><span>{r.worker_code || ""}</span></div><div className="rod-grid">
       <div><label>Công đoạn</label><b>{r.process_name || r.process_code || "—"}</b></div><div><label>Ngày báo cáo</label><b>{r.work_date ? new Date(r.work_date).toLocaleDateString("vi-VN") : "—"}</b></div><div><label>Ca làm việc</label><b>{r.shift || "—"}</b></div>
-      <div><label>Học việc</label><b>{pct(r.training_percent ?? r.training_percent_snapshot ?? 100)}</b></div><div><label>Hình thức</label><b>{r.operation_mode || r.execution_mode || "—"}</b></div><div><label>Loại gia công</label><b>{r.work_type || r.process_type || "—"}</b></div>
+      <div><label>Học việc</label><b>{isMai ? (maiTraining === null ? '—' : pct(maiTraining)) : pct(r.training_percent ?? r.training_percent_snapshot ?? 100)}</b></div><div><label>Hình thức</label><b>{r.operation_mode || r.execution_mode || "—"}</b></div><div><label>Loại gia công</label><b>{r.work_type || r.process_type || "—"}</b></div>
       <div><label>Sản phẩm</label><b>{r.product_name || r.product_code || "—"}</b></div><div><label>Máy</label><b>{r.machine_no || (machineLines.length ? machineLines.map((x: any) => x.machine_code).join(", ") : "—")}</b></div><div><label>Thời gian</label><b>{fmt(r.total_time ?? r.actual_time, 2)} giờ</b></div>
     </div></section>
 
@@ -110,7 +115,7 @@ export default function ProductionReadonlyDetail() {
       const ok = num(line.ok_quantity ?? line.tt_ok); const ng = num(line.ng_quantity ?? line.tt_ng);
       const lineDeductions = parseArray(line.deductions_json ?? line.deductions);
       return <div className="rod-machine" key={line.id || index}><div className="rod-machine-head"><b>Máy {index + 1} · {line.machine_code || line.machine_no || "—"}</b><span>{line.product_code || line.product_name || "—"}</span></div><div className="rod-grid">
-        <div><label>Thời gian máy</label><b>{fmt(line.machine_time_hours ?? line.time_hours, 2)} giờ</b></div><div><label>Giờ trừ</label><b>{fmt(lineDeductionHours(line), 2)} giờ</b></div><div><label>Sản lượng OK</label><b className="ok">{fmt(ok)}</b></div><div><label>Sản lượng NG</label><b className="ng">{fmt(ng)}</b></div><div><label>Tổng máy</label><b>{fmt(ok + ng)}</b></div>
+        <div><label>Thời gian máy</label><b>{fmt(line.machine_time_hours ?? line.time_hours, 2)} giờ</b></div>{isMai && <><div><label>Giờ chạy thực tế</label><b>{nullable(line.actual_time_hours) === null ? 'Thiếu giờ chạy' : `${fmt(line.actual_time_hours, 2)} giờ`}</b></div><div><label>KH máy</label><b>{nullable(line.maximum_output) === null ? '—' : fmt(line.maximum_output, 2)}</b></div></>}<div><label>Giờ trừ</label><b>{fmt(lineDeductionHours(line), 2)} giờ</b></div><div><label>Sản lượng OK</label><b className="ok">{fmt(ok)}</b></div><div><label>Sản lượng NG</label><b className="ng">{fmt(ng)}</b></div><div><label>Tổng máy</label><b>{fmt(ok + ng)}</b></div>
       </div>{lineDeductions.length > 0 && <div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết thời gian trừ</div>{lineDeductions.map((d: any, i: number) => <div className="rod-defect-row" key={d.deduction_type_id || d.deduction_code || i}><span>{d.deduction_code || "TRỪ GIỜ"} — {d.deduction_name || d.name || "Chưa phân loại"}</span><strong>{fmt(d.hours ?? (num(d.minutes ?? d.deduction_minutes) / 60), 2)} giờ</strong></div>)}</div>}<div className="rod-machine-defects"><div className="rod-subtitle">Chi tiết lỗi NG máy · {fmt(defects.reduce((sum, d) => sum + num(d.quantity), 0))} sản phẩm</div><DefectRows defects={defects}/></div></div>;
     }) : <div className={r.machine_lines_load_failed ? "rod-error" : "rod-empty"}>{r.machine_lines_load_failed ? "Không tải được danh sách máy của báo cáo này. Vui lòng tải lại trang; chưa thể kết luận báo cáo không có máy." : "Không có dữ liệu máy."}</div>}</section>
 

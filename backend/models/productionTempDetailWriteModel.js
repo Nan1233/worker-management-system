@@ -1,5 +1,6 @@
 const db = require("../config/db");
 const { query } = require("./productionTempModelShared");
+const { quantityUnits } = require("../../shared/productionMetricPrimitives.cjs");
 
 module.exports = {
     async createDefectsBatch(groups = [], executor = db) {
@@ -8,7 +9,9 @@ module.exports = {
             const reportId = Number(group?.tempReportId);
             if (!Number.isInteger(reportId) || reportId <= 0) continue;
             for (const item of (Array.isArray(group?.items) ? group.items : [])) {
-                const quantity = Math.trunc(Number(item?.quantity) || 0);
+                const quantity = Number(group?.processId) === 8
+                    ? quantityUnits(item?.quantity, "CAN") / 100
+                    : Math.trunc(Number(item?.quantity) || 0);
                 const typeId = Number(item?.defect_type_id) || 0;
                 if (typeId > 0 && quantity > 0) values.push([reportId, typeId, quantity]);
             }
@@ -39,7 +42,7 @@ module.exports = {
             .map((item) => ({
                 defectTypeId: Number(item.defect_type_id) || null,
                 defectName: String(item.defect_name || "").trim(),
-                quantity: Number(item.quantity) || 0
+                quantity: Number(processId) === 8 ? quantityUnits(item.quantity, "CAN") : Number(item.quantity) || 0
             }))
             .filter((item) => item.quantity > 0);
 
@@ -76,7 +79,7 @@ module.exports = {
         }
         const values = [...defectTotals.entries()]
             .filter(([, quantity]) => quantity > 0)
-            .map(([defectTypeId, quantity]) => [tempReportId, defectTypeId, Math.trunc(quantity)]);
+            .map(([defectTypeId, quantity]) => [tempReportId, defectTypeId, Number(processId) === 8 ? quantity / 100 : Math.trunc(quantity)]);
 
         if (!values.length) return;
 

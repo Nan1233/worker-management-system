@@ -1,3 +1,5 @@
+const { shortageHours, FIELD } = require('../../shared/inspectionK2Workbook.cjs');
+const { parseExtraData: parseK2Extra } = require('../../shared/productionMetricPrimitives.cjs');
 const { assertReviewProcessesScope } = require("../services/productionTempReviewScopeService");
 const { omitUnsentCollections, preserveStoredMachineData } = require("../utils/editPayload");
 const { managerListCache, MANAGER_LIST_TTL_MS, invalidateManagerReportLists } = require("../services/managerReportListCache");
@@ -273,6 +275,11 @@ exports.updateTempReport = async (req, res) => {
 
         const payload = { ...current, ...(req.body || {}), defects: req.body?.defects ?? current.defects, deductions: req.body?.deductions ?? current.deductions };
         const hasExtraDataUpdate = Object.prototype.hasOwnProperty.call(req.body || {}, "extra_data");
+        if (Number(current.process_id) === 5 && hasExtraDataUpdate) {
+            const oldF = shortageHours(current.extra_data), nextF = shortageHours(payload.extra_data);
+            if (!oldF.valid || !nextF.valid) return sendValidationError(res, "Metadata Kiểm 2 không hợp lệ", {extra_data:"INVALID_K2_EXTRA_DATA"});
+            if (oldF.present || nextF.present) payload.extra_data = {...parseK2Extra(current.extra_data,true),...parseK2Extra(payload.extra_data,true),[FIELD]:nextF.present?nextF.value:oldF.value};
+        }
         if (hasExtraDataUpdate) {
             const extraDataValidation = await validateProcessExtraData({
                 processCode: current.process_code || getProcessMachinePolicy(current.process_id).code,
@@ -292,6 +299,14 @@ exports.updateTempReport = async (req, res) => {
         }
 
         const validation = validateProductionReport(payload, { enforceBackDate: false });
+        // Existing MAI machine reports retain their authoritative worker standard.
+        // Do not reject an unchanged historical missing/zero standard merely because
+        // the generic create validator requires a positive standard.
+        if (getProcessMachinePolicy(current.process_id).code === "MAI" && String(current.operation_mode || "").toUpperCase() === "MACHINE" && String(payload.operation_mode || "").toUpperCase() === "MACHINE" && (current.standard_output == null || Number(current.standard_output) === 0) && (payload.standard_output == null || (String(payload.standard_output).trim() !== "" && Number(payload.standard_output) === 0))) {
+            delete validation.errors.standard_output;
+            validation.normalized.standard_output = current.standard_output;
+            validation.valid = Object.keys(validation.errors).length === 0;
+        }
         if (!validation.valid) return sendValidationError(res, "Dữ liệu báo cáo không hợp lệ", validation.errors);
         const operationType = String(req.body?.operation_type || payload?.operation_type || "").trim().toUpperCase() || null;
         const operationMode = String(req.body?.operation_mode || req.body?.execution_method || payload?.operation_mode || "").trim().toUpperCase() || null;
@@ -312,7 +327,9 @@ exports.updateTempReport = async (req, res) => {
             operationType,
             operationMode: operationMode || (rawMachineLines.length ? "MACHINE" : "MANUAL"),
             maxMachines: machinePolicy.maxMachines || 4,
-            workDate: payload.work_date
+            workDate: payload.work_date,
+            report: { ...current, ...payload, ...validation.normalized },
+            historicalMachineLines: machinePolicy.code === "MAI" ? (current.machine_lines || []) : []
         });
         if (!machineValidation.valid) {
             return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
@@ -363,6 +380,8 @@ exports.updateTempReport = async (req, res) => {
         if (!master.valid) return res.status(422).json({ success: false, message: "Dữ liệu danh mục không hợp lệ", errors: master.errors });
 
         const hasMachineLines = machineValidation.lines.length > 0;
+        // MAI machine capacity belongs to per-run snapshots, not the worker hourly standard.
+        // The parent must retain its saved worker standard rather than averaging physical capacity.
         const totalMachineHours = Number(machineValidation.totals?.totalMachineHours || 0);
         const manualOutput = hasMachineLines ? null : calculateProductionOutput({
             ok: validation.normalized.tt_ok,
@@ -377,7 +396,9 @@ exports.updateTempReport = async (req, res) => {
             product_name: hasMachineLines
                 ? [...new Set(machineValidation.lines.map((line) => line.product_code))].join(", ")
                 : master.productCode,
-            standard_output: hasMachineLines
+            standard_output: hasMachineLines && machinePolicy.code === "MAI"
+                ? current.standard_output
+                : hasMachineLines
                 ? (totalMachineHours > 0
                     ? Number(machineValidation.totals?.totalMaximum || 0) / totalMachineHours
                     : 0)

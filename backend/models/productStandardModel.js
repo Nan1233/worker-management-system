@@ -16,6 +16,7 @@ const PRODUCT_STANDARD_SELECT = `
         ps.work_type,
         ps.product_code,
         ps.standard_output,
+        ps.gc_kqd_first_enabled,
         COALESCE(ps.exclude_kqd_from_tt, 0) AS exclude_kqd_from_tt,
         EXISTS(
             SELECT 1 FROM product_machine_standards pms

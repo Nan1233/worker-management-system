@@ -1,10 +1,6 @@
 const { validateProcessAssignment, replaceProcessAssignments } = require('../services/userProcessAssignmentService');
 const bcrypt = require('bcrypt');
-const ExcelJS = require('exceljs');
 const db = require('../config/db');
-const { clearWorkerProfile } = require('../utils/workerProfileCache');
-const { deleteCachedAuthUser } = require('../utils/authUserCache');
-const { revokeAllUserFamilies } = require('../services/refreshSessionService');
 const { assertUserManagementScope } = require('../services/processAuthorizationService');
 
 const ROLE_CREATE_RULES = {

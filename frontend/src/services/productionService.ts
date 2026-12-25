@@ -13,7 +13,7 @@ export const getTempReportsByDate=async(date:string):Promise<ProductionReport[]>
 export const getTempReportById=async(id:number):Promise<ProductionReport>=>{const res=await api.get(`/production-temp/${id}`,{params:{_t:Date.now()},headers:{"Cache-Control":"no-cache"}});return res.data.data||res.data;};
 export const getTempReportDetail=async(id:number):Promise<ProductionReport>=>getTempReportById(id);
 export const getMyTempReports=async()=>{const res=await api.get("/production-temp/my",{params:{_t:Date.now()},headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});return res.data.data||res.data||[];};
-export interface DailyWorkingHours{work_date:string;counted_hours:number;limit_hours:number;}
+export interface DailyWorkingHours{work_date:string;counted_hours:number;unknown_groups?:number;complete?:boolean;limit_hours:number;}
 export const getMyDailyWorkingHours=async(date:string):Promise<DailyWorkingHours>=>{const res=await api.get("/production-temp/daily-hours",{params:{date}});return res.data?.data||res.data;};
 export interface ManagerReportPagination{page:number;page_size:number;total:number;total_pages:number;}
 export interface ManagerReportPage{data:ProductionReport[];pagination:ManagerReportPagination;processes?:Array<{id:number;process_code?:string;process_name:string}>;previous_count?:number;}
@@ -31,8 +31,9 @@ const managerReportParams=(filters:PendingReportFilters,approved=false)=>({
   include_meta:filters.includeMeta===false?0:1
 });
 export const getPendingReports=async(filters:PendingReportFilters={}):Promise<ManagerReportPage>=>{const res=await api.get("/production-temp/pending",{params:managerReportParams(filters),signal:filters.signal});return normalizeManagerReportPage(res.data);};
-export interface ApprovedReportFilters extends PendingReportFilters{}
-export const getApprovedReports=async(filters:ApprovedReportFilters={}):Promise<ManagerReportPage>=>{const key=["manager-approved-v3",filters.dateFrom||"",filters.dateTo||"",filters.shift||"",filters.processId||"",filters.processName||"",filters.search?.trim()||"",filters.page||1,filters.pageSize||20,filters.includeMeta===false?0:1].join(":");return getSessionCached(key,15000,async()=>{const res=await api.get("/production/",{params:managerReportParams(filters,true)});return normalizeManagerReportPage(res.data);});};
+export interface ApprovedReportFilters extends PendingReportFilters{countOnly?:boolean;}
+// Approved reports require current server authorization; do not reuse a client TTL entry across permission changes.
+export const getApprovedReports=async(filters:ApprovedReportFilters={}):Promise<ManagerReportPage>=>{const res=await api.get("/production/",{params:{...managerReportParams(filters,true),count_only:filters.countOnly===true?1:undefined},signal:filters.signal});return normalizeManagerReportPage(res.data);};
 export const invalidatePendingReportCache=()=>clearSessionCache("manager-pending");
 export const invalidateApprovedReportCache=()=>{clearSessionCache("manager-approved-v3");};
 export const invalidateManagerReportCaches=()=>{clearSessionCache("manager-pending");clearSessionCache("manager-approved");clearSessionCache("manager-approved-v2");clearSessionCache("manager-approved-v3");};
@@ -40,9 +41,9 @@ export const getReports=async():Promise<ProductionReport[]> =>(await getApproved
 export const getReportById=async(id:number,source?:string|null)=>{const normalizedSource=String(source||"").toLowerCase();const url=normalizedSource==="pending"||normalizedSource==="temp"?`/production-temp/${id}`:`/production/${id}`;const res=await api.get(url,{params:{_t:Date.now()},headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}});return res.data.data||res.data;};
 export const updateReport=async(id:number,data:ProductionReport,source:"pending"|"approved"="approved",expectedUpdatedAt:string|null=null)=>{const endpoint=source==="pending"?`/production-temp/${id}`:`/production/${id}`;const payload=source==="approved"?{...data,expected_updated_at:expectedUpdatedAt||undefined}:{...data,expected_updated_at:expectedUpdatedAt||data.updated_at||undefined};const res=await api.put(endpoint,payload);return res.data;};
 export const updateTempReport=async(id:number,data:ProductionReport)=>updateReport(id,data,"pending");
-export const deleteReport = async (id: number, reason: string) => {
+export const deleteReport = async (id: number, reason: string, expectedUpdatedAt?: string) => {
   const res = await api.delete(`/production/${id}`, {
-    data: { reason: String(reason || "").trim() },
+    data: { reason: String(reason || "").trim(), expected_updated_at: expectedUpdatedAt },
   });
   return res.data;
 };
@@ -94,3 +95,10 @@ export const getDeductionOptionsByProcess=async(processId:number):Promise<Produc
 export const getDefectOptionsByProcess=async(processId:number):Promise<ProductionDefect[]>=>{const res=await api.get(`/processes/${processId}/defects`);return res.data.data||res.data||[];}
 export type MonthlyExcelStatus={selectedDate:string;yearMonth:string;ready:boolean;fileName:string;size:number;reportCount:number;generatedAt:string|null;latestUpdatedAt:string|null;};
 export const getMonthlyExcelStatus=async(date:string):Promise<MonthlyExcelStatus>=>{const response=await api.get("/reports/export-excel/status",{params:{date}});return response.data.data;};
+export interface GcGroupAccounting {worker_total_hours:number|string|null;worker_deduction_hours:number|string|null;group_version:number;pending_ids:number[];approved_ids:number[];can_edit:boolean;}
+export const getGcGroupAccounting=async(workerId:number,requestId:string,source:"pending"|"approved"):Promise<GcGroupAccounting> => (await api.get(`/${source==="pending"?"production-temp":"production"}/gc-groups/${workerId}`,{params:{request_id:requestId}})).data.data;
+export const updateGcGroupAccounting=async(workerId:number,requestId:string,source:"pending"|"approved",patch:{worker_total_hours:number;worker_deduction_hours:number;expected_group_version:number;reason:string}):Promise<GcGroupAccounting>=>{
+ const response=await api.put(`/${source==="pending"?"production-temp":"production"}/gc-groups/${workerId}`,patch,{params:{request_id:requestId}});
+ if(response.data?.success!==true)throw new Error("Không thể lưu nhóm Gia công");
+ invalidateManagerReportCaches();return response.data.data;
+};

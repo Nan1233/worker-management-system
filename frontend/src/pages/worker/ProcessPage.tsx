@@ -1,3 +1,4 @@
+import { gcWorkerHours } from "./gcWorkerHours";
 import { useProcessDraftSaveWarning } from "./useProcessDraftSaveWarning";
 import { cancelProcessDraftAutosave } from "./processDraftLifecycle";
 import { validateProcessForm } from "./validateProcessForm";
@@ -988,6 +989,18 @@ const machineAutocompleteOptions =
                     extraData={extraData}
                     setExtraData={setExtraData}
                 />}
+
+                {processCode === "GC" && usesMachineLineAccounting && !isCvkMode && (
+                    <section className="worker-form-card">
+                        <h2 className="worker-card-title">Giờ công nhân</h2>
+                        <p>Nhập một lần cho toàn bộ nhóm máy. Không nhập tổng giờ chạy máy vào đây.</p>
+                        <div className="worker-field-block"><label className="worker-field-label" htmlFor="gc-worker-total-hours">Tổng giờ công</label>
+                        <input id="gc-worker-total-hours" className="worker-text-input" type="number" min="0" max="12" step="0.0001" value={form.gcWorkerTotalHours ?? ""} onChange={event=>setForm(current=>({...current,gcWorkerTotalHours:event.target.value}))}/></div>
+                        <div className="worker-field-block"><label className="worker-field-label" htmlFor="gc-worker-deduction-hours">Giờ trừ công nhân</label>
+                        <input id="gc-worker-deduction-hours" className="worker-text-input" type="number" min="0" max="12" step="0.0001" value={form.gcWorkerDeductionHours ?? ""} onChange={event=>setForm(current=>({...current,gcWorkerDeductionHours:event.target.value}))}/></div>
+                        <p>Giờ công thực tế: {gcWorkerHours(form.gcWorkerTotalHours,form.gcWorkerDeductionHours)?.net ?? "Chưa xác định"}</p>
+                    </section>
+                )}
 
                 {!usesMachineLineAccounting && (
                     <ProcessTimeDeductionSection

@@ -45,7 +45,7 @@ exports.deleteLeadPermanently = async (req, res) => {
     }
 
     try {
-      await assertUserManagementScope(req.user, target, { executor: connection, action:'USER_PERMANENT_DELETE' });
+      await assertUserManagementScope(req.user, target, { executor: connection, action:'USER_PERMANENT_DELETE', requireAllAssignments: true });
     } catch (error) {
       await connection.rollback();
       return res.status(403).json({ success: false, code:error.code || 'PROCESS_SCOPE_FORBIDDEN', message:error.message });

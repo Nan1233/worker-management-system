@@ -33,7 +33,7 @@ async function assertManagerScope(req, connection, workerId) {
   const [users] = await connection.query('SELECT u.id FROM users u JOIN workers w ON w.user_id=u.id WHERE w.id=? LIMIT 1', [workerId]);
   target.id = users[0]?.id || null;
   if (!target.id) return false;
-  try { await assertUserManagementScope(req.user, target, { executor: connection, action:'USER_PROMOTION' }); return true; }
+  try { await assertUserManagementScope(req.user, target, { executor: connection, action:'USER_PROMOTION', requireAllAssignments: true }); return true; }
   catch (_) { return false; }
   if (String(req.user?.role || '').toLowerCase() === 'admin') return true;
   const [allowed] = await connection.query(
