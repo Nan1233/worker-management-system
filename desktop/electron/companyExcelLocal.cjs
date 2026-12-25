@@ -862,6 +862,16 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   setCell(row, fixed.ngRate, metrics.ngRate, '0.00%');
 
   writeDetailColumns(row, report, layout, deductionTypes, defectTypes);
+  if (layout === LAYOUTS.MAI && report.legacyMaiMachine) {
+    const { run, plan } = report.legacyMaiMachine;
+    row.getCell(9).value = report.total_time;
+    row.getCell(10).value = run;
+    row.getCell(33).value = plan;
+    row.getCell(34).value = report.actual_output;
+    row.getCell(35).value = plan > 0 && report.actual_output !== null ? report.actual_output / plan : null;
+    row.getCell(37).value = run > 0 && report.actual_output !== null ? report.actual_output / run : null;
+    row.getCell(5).note = 'KH máy: ' + (plan === null ? 'Chưa xác định' : String(plan)) + '\nGiờ chạy máy: ' + (run === null ? 'Chưa xác định\nMISSING_RUN_HOURS' : String(run));
+  }
 }
 
 function isValidReport(report) {
@@ -998,7 +1008,27 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
-    for (const report of reports) {
+    const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
+      if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
+      const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+      const lines = getMachineLines(report).slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || num(a.id) - num(b.id));
+      return (lines.length ? lines : [null]).map(line => {
+        const run = nullable(line?.actual_time_hours);
+        const rate = nullable(line?.standard_output);
+        const plan = nullable(line?.maximum_output) ?? (run === null || rate === null ? null : run * rate);
+        const ok = line ? Math.max(0, num(line.ok_quantity)) : null;
+        const ng = line ? Math.max(0, num(line.ng_quantity)) : null;
+        return { ...report, machine_no: line?.machine_code ?? report.machine_no,
+          product_code: line?.product_code ?? report.product_code, product_name: line?.product_code ?? report.product_name,
+          machineLines: line ? [line] : [], actual_time: run, total_time: nullable(line?.machine_time_hours),
+          deduction_time: nullable(line?.deduction_time_hours), actual_output: line ? ok + ng : null,
+          tt_ok: ok, tt_ng: ng, standard_time_seconds: line?.standard_time_seconds,
+          deductions: Array.isArray(line?.deductions) ? line.deductions : [],
+          defects: Array.isArray(line?.defects) ? line.defects : [],
+          legacyMaiMachine: { run, plan } };
+      });
+    }) : reports;
+    for (const report of legacyReports) {
       const key = dateKey(report.work_date);
       const day = Number(key.slice(8, 10));
       if (!reportsByDay.has(day)) reportsByDay.set(day, []);
