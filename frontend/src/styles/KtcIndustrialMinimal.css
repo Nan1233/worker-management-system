@@ -28,7 +28,7 @@
   .management-layout *, .worker-layout * {scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}
 }
 /* Management: readable enterprise desktop, no card-in-card decorations. */
-@media(min-width:801px) {
+@media(min-width:768px) {
   .management-layout .management-sidebar {background:var(--ktc-surface)!important;border-right:1px solid var(--ktc-industrial-line)!important;box-shadow:none!important}
   .management-layout .management-header {background:var(--ktc-surface)!important;box-shadow:none!important}
   .management-layout .management-main {background:var(--ktc-industrial-wash)!important}
@@ -41,14 +41,14 @@
   .management-content :is(.pending-page-title h1,.ptd-heading h1) {color:var(--ktc-industrial-navy)}
   .management-content :is(.pending-reference-table,.management-report-table) th {font-weight:700;color:#435872}
 }
-@media(min-width:801px) and (max-width:1250px) {
+@media(min-width:768px) and (max-width:1250px) {
   .management-layout .management-menu {padding-right:0!important}
   .management-layout .management-menu button {font-size:12px!important;padding-inline:11px!important;gap:9px!important}
   .management-layout .management-sidebar {width:220px!important}
   .management-layout .management-main {margin-left:220px!important}
 }
 /* Pending: fix narrow laptop filter layout with named grid areas, not nth-child. */
-@media(min-width:801px) and (max-width:1350px) {
+@media(min-width:768px) and (max-width:1350px) {
   .management-layout .pending-reference-page .pending-filter-card[style]{
     grid-template-columns:repeat(2,minmax(0,1fr))!important;
     grid-template-areas:"search search" "date process" "shift shift" "quick quick"!important;
@@ -62,7 +62,7 @@
 .management-layout .pending-filter-card label>span {font-weight:650!important;line-height:1.35!important}
 .management-layout .pending-filter-card :is(input,select) {border-color:#d5e0eb!important;border-radius:9px!important}
 /* Worker: ensure readable mobile forms and comfortable one-handed actions. */
-@media(max-width:800px) {
+@media(max-width:767px) {
   .worker-layout,.worker-layout .worker-main {background:var(--ktc-industrial-wash)}
   .worker-layout .worker-content {padding:8px 10px 18px}
   .worker-layout .worker-header {background:var(--ktc-surface);border-color:var(--ktc-industrial-line)}
