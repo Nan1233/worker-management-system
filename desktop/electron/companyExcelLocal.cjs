@@ -740,6 +740,7 @@ function writeDetailColumns(row, report, layout, deductionTypes, defectTypes) {
 
 
 function getMachineLines(report) {
+  if (Array.isArray(report.machineLines)) return report.machineLines;
   if (Array.isArray(report.machine_lines)) return report.machine_lines;
   if (Array.isArray(report.machines)) return report.machines;
   if (Array.isArray(report.machine_details)) return report.machine_details;
