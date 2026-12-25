@@ -123,7 +123,7 @@ const kpi = (report: ProductionReport) => {
     const standardSnapshot = positiveSnapshot(storedStandard);
     const gcMachine = (Number(fields.process_id) === 1 || String(fields.process_code || '').toUpperCase() === 'GC') && String(fields.operation_mode || '').toUpperCase() === 'MACHINE';
     const gcTarget = machineLines.length ? (machineLines.every(line => line.maximum_output != null && String(line.maximum_output).trim() !== '' && Number.isFinite(Number(line.maximum_output))) ? machineLines.reduce((sum,line) => sum + Number(line.maximum_output),0) : null) : (storedStandard == null || storedStandard === '' ? null : Number(storedStandard));
-    const ttDinhMuc = gcMachine ? (gcTarget ?? 0) : standardSnapshot > 0
+    const ttDinhMuc = gcMachine ? gcTarget : standardSnapshot > 0
         ? standardSnapshot
         : (machineStandardTime > 0
             ? machineStandardTime
@@ -133,9 +133,9 @@ const kpi = (report: ProductionReport) => {
         ?? fields.nang_suat_percent_snapshot
         ?? fields.productivity_percent;
     const productivitySnapshot = positiveSnapshot(storedProductivity);
-    const nangSuat = gcMachine ? (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0) : productivitySnapshot > 0
+    const nangSuat = gcMachine ? (ttDinhMuc != null && ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : null) : productivitySnapshot > 0
         ? productivitySnapshot
-        : (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0);
+        : (ttDinhMuc != null && ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0);
 
     const dat = actual > 0 ? ok / actual * 100 : 0;
     const pp = num(fields.pp_percent) || (actual > 0 ? ng / actual * 100 : 0);
@@ -151,12 +151,13 @@ const kpi = (report: ProductionReport) => {
         num(fields.worker_ng_type_count),
         num(fields.machine_ng_type_count),
     );
-    const standardMissing = ttDinhMuc <= 0 && num(fields.standard_missing_lines) > 0;
+    const standardMissing = (ttDinhMuc == null || ttDinhMuc <= 0) && num(fields.standard_missing_lines) > 0;
 
     return { ok, ng, actual, ttDinhMuc, nangSuat, dat, pp, hv, ngTypeCount, standardMissing };
 };
 
-const metricStyle = (type: "productivity" | "pp", value: number, ngTypeCount = 0): CSSProperties => {
+const metricStyle = (type: "productivity" | "pp", value: number | null, ngTypeCount = 0): CSSProperties => {
+    if (value == null) return {};
     if (type === "productivity" && (value <= 75 || value > 100)) return { backgroundColor: "#ffd6e7", color: "#9b123f", fontWeight: 800, border: "1px solid #ff9fbe" };
     if (type === "pp" && (value === 0 || ngTypeCount === 1)) return { backgroundColor: "#fff0b8", color: "#795600", fontWeight: 800, border: "1px solid #e3ad20" };
     return {};
