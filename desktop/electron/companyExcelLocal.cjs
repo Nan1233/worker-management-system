@@ -811,6 +811,25 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
   setFormula(row, fixed.ngRate, `IFERROR(AH${rowNumber}/AC${rowNumber},0)`, metrics.ngRate, '0.00%');
 }
 
+function guardMaiSummaryFormulas(sheet) {
+  sheet.eachRow({ includeEmpty: false }, (row, index) => {
+    if (index >= 343) return;
+    for (const column of [10, 33, 34, 35, 37]) {
+      const cell = row.getCell(column);
+      const formula = cell.formula;
+      if (!formula) continue;
+      const match = /^\+?SUMIF\((\$AF\$344:\$AF\$5023),(AF\d+),(\$[A-Z]+\$344:\$[A-Z]+\$5023)\)$/i.exec(formula);
+      if (match) {
+        const [, keys, key, values] = match;
+        cell.value = { formula: 'IF(COUNTIFS('+keys+','+key+','+values+',"")>0,"",'+formula.replace(/^\+/,'')+')', result: '' };
+      } else if (/^\+?AH\d+\/(?:AG|J)\d+$/i.test(formula)) {
+        const [numerator, denominator] = formula.replace(/^\+/,'').split('/');
+        cell.value = { formula: 'IF(AND(ISNUMBER('+numerator+'),ISNUMBER('+denominator+'),'+denominator+'>0),'+numerator+'/'+denominator+',"")', result: '' };
+      }
+    }
+  });
+}
+
 function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes, sequence) {
   if (layout === LAYOUTS.GIA_CONG) {
     writeGiaCongRow(sheet, rowNumber, report, layout, sequence);
@@ -857,6 +876,14 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   setCell(row, fixed.ngRate, metrics.ngRate, '0.00%');
 
   writeDetailColumns(row, report, layout, deductionTypes, defectTypes);
+  if (layout === LAYOUTS.MAI && !report.legacyMaiMachine) {
+    row.getCell(9).value = asNumber(report.total_time);
+    row.getCell(10).value = metrics.actualTime !== null && metrics.actualTime >= 0 ? metrics.actualTime : null;
+    row.getCell(33).value = metrics.plannedOutput;
+    row.getCell(34).value = metrics.actualOutput;
+    row.getCell(35).value = metrics.achievement;
+    row.getCell(37).value = metrics.outputPerHour;
+  }
   if (layout === LAYOUTS.MAI && report.legacyMaiMachine) {
     const { run, plan } = report.legacyMaiMachine;
     row.getCell(9).value = report.total_time;
@@ -1025,6 +1052,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
+    if (sheetConfig.layout === 'MAI') guardMaiSummaryFormulas(sheet);
     const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
       const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;

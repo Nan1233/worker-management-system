@@ -203,6 +203,25 @@ async function attachMachineLineDefects(reports) {
   }
 }
 
+function guardMaiSummaryFormulas(sheet) {
+  sheet.eachRow({ includeEmpty: false }, (row, index) => {
+    if (index >= 343) return;
+    for (const column of [10, 33, 34, 35, 37]) {
+      const cell = row.getCell(column);
+      const formula = cell.formula;
+      if (!formula) continue;
+      const match = /^\+?SUMIF\((\$AF\$344:\$AF\$5023),(AF\d+),(\$[A-Z]+\$344:\$[A-Z]+\$5023)\)$/i.exec(formula);
+      if (match) {
+        const [, keys, key, values] = match;
+        cell.value = { formula: 'IF(COUNTIFS('+keys+','+key+','+values+',"")>0,"",'+formula.replace(/^\+/,'')+')', result: '' };
+      } else if (/^\+?AH\d+\/(?:AG|J)\d+$/i.test(formula)) {
+        const [numerator, denominator] = formula.replace(/^\+/,'').split('/');
+        cell.value = { formula: 'IF(AND(ISNUMBER('+numerator+'),ISNUMBER('+denominator+'),'+denominator+'>0),'+numerator+'/'+denominator+',"")', result: '' };
+      }
+    }
+  });
+}
+
 const fillMaiSheet = (sheet, reports, yearMonth) => {
   const headerRows = discoverHeaderRows(sheet, 300).filter((row) => row >= 343).slice(0, 31);
   if (headerRows.length < 28) throw new Error('File mẫu Mài không có đủ vùng nhập theo ngày');
@@ -297,6 +316,14 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
         row.getCell(10).value = run !== null && run >= 0 ? run : null;
         row.getCell(33).value = capacity !== null && capacity >= 0 ? capacity : null;
         row.getCell(35).value = capacity > 0 && actualOutput !== null && actualOutput >= 0 ? actualOutput / capacity : null;
+        row.getCell(37).value = run > 0 && actualOutput !== null && actualOutput >= 0 ? actualOutput / run : null;
+      } else {
+        const hours = asNumber(report.actual_time);
+        const target = calculateMaiDoTarget({ hours, hourlyStandard: asNumber(report.standard_output), factor: trainingFactorValue, output: actualOutput });
+        row.getCell(10).value = hours !== null && hours >= 0 ? hours : null;
+        row.getCell(33).value = target.plannedOutput;
+        row.getCell(35).value = target.achievement;
+        row.getCell(37).value = hours > 0 && actualOutput !== null && actualOutput >= 0 ? actualOutput / hours : null;
       }
 
       const defects = report.defects || [];
@@ -476,6 +503,7 @@ async function buildMaiDoCompanyWorkbook(value) {
 
   await attachMachineLineDefects([...maiReports, ...doReports]);
   fillMaiSheet(maiSheet, maiReports, yearMonth);
+  guardMaiSummaryFormulas(maiSheet);
   // Worker targets are report-level snapshots, not machine/product allocations.
   const workerSheet = workbook.addWorksheet('KH công nhân Mài');
   workerSheet.addRow(['Ngày', 'Mã công nhân', 'Ca', 'ID báo cáo', 'Giờ thực tế', 'Định mức giờ', 'Tỷ lệ đào tạo', 'KH công nhân', 'TT', 'TT/KH']);
