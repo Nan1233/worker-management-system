@@ -962,8 +962,10 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     const reportSettings = settingsForReport(report, settings, processData?.formulaSettingsByDate || {});
     const values = rowValues(code, report, deductionTypes, defectTypes, reportSettings);
     values.stt = sequenceInDate;
-    if (mirrorTime) values.actualTime = values.workingTime;
-    const visibleHours = Number(workingColumnIndex >= 0 ? values.workingTime : values.actualTime);
+    const gcMachine = code === 'GC' && normalize(report.operation_mode) === 'MACHINE';
+    if (mirrorTime && !gcMachine) values.actualTime = values.workingTime;
+    const rawVisibleHours = workingColumnIndex >= 0 ? values.workingTime : values.actualTime;
+    const visibleHours = gcMachine && rawVisibleHours == null ? NaN : Number(rawVisibleHours);
     const hourlyStandard = Number(values.standard);
     const expectedQuantity = values.standard != null && Number.isFinite(hourlyStandard)
       && Number.isFinite(visibleHours) && visibleHours >= 0
