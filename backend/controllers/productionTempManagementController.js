@@ -326,7 +326,7 @@ exports.updateTempReport = async (req, res) => {
             machineLines: rawMachineLines,
             operationType,
             operationMode: operationMode || (rawMachineLines.length ? "MACHINE" : "MANUAL"),
-            maxMachines: machinePolicy.maxMachines || 4,
+            maxMachines: machinePolicy.code === "GC" ? null : (machinePolicy.maxMachines || 4),
             workDate: payload.work_date,
             report: { ...current, ...payload, ...validation.normalized },
             historicalMachineLines: machinePolicy.code === "MAI" ? (current.machine_lines || []) : []
