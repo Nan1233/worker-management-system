@@ -244,6 +244,13 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
       setInputCell(row, 6, toNumber(machineLine?.standard_time_seconds ?? report.standard_time_seconds));
       setInputCell(row, 8, trainingFactorValue);
       setInputCell(row, 9, toNumber(report.total_time));
+      if (String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
+        const capacity = report.maximum_output;
+        const run = report.actual_time_hours;
+        row.getCell(5).note = 'KH máy: ' + (capacity == null ? 'Chưa xác định' : String(capacity))
+          + '\nGiờ chạy máy: ' + (run == null ? 'Chưa xác định' : String(run))
+          + (report.runHoursStatus === 'MISSING_RUN_HOURS' ? '\nMISSING_RUN_HOURS' : '');
+      }
 
       const deductions = report.deductions || [];
       setInputCell(row, 12, sumByAliases(deductions, DEDUCTION_ALIASES.THIEU_SP, 'hours'));
