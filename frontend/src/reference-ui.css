@@ -345,7 +345,7 @@ button { font-family:inherit; }
 .ktc-ui-field-hint { color: var(--ktc-text-muted); }
 .ktc-ui-field-error { color: var(--ktc-danger); font-weight: 650; }
 
-@media (max-width: 700px) {
+@media (max-width: 767px) {
   .ktc-ui-page-header { flex-direction: column; }
   .ktc-ui-page-header-actions { width: 100%; }
   .ktc-ui-button, .ktc-ui-input { min-height: 44px; }
@@ -367,3 +367,8 @@ html[data-ktc-density=normal] .pending-reference-table td{height:44px}
 html[data-ktc-density=comfortable] .pending-reference-table td{height:52px}
 .ktc-ui-button,.ktc-ui-input{font-size:var(--ktc-font-size)}
 @media(max-width:767px){.ktc-display-trigger{width:44px;height:44px}html[data-ktc-density] .ktc-ui-button,html[data-ktc-density] .ktc-ui-input{min-height:44px}}
+
+.ktc-display-panel select{font-size:var(--ktc-font-size,13px);min-height:34px;width:100%}
+@media(max-width:767px){.ktc-display-panel select{font-size:max(16px,var(--ktc-font-size,13px));min-height:44px}}
+html[data-ktc-density=normal] .worker-process-card{min-height:88px}
+html[data-ktc-density=comfortable] .worker-process-card{min-height:100px}
