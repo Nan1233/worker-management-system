@@ -385,7 +385,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             // định mức nhưng tối đa 200%. NG không bị giới hạn bởi định mức vì số NG
             // chỉ biết chính xác sau khi công nhân khai báo chi tiết lỗi.
             const maximumOutput = standardOutput * (String(machine.process_code || '').trim().toUpperCase() === 'MAI' ? actualTimeHours : machineTimeHours);
-            const maximumOkOutput = maximumOutput * 2;
+            const maximumOkOutput = standardOutput * machineTimeHours * 2;
             const outputMetrics = calculateProductionOutput({
                 ok: okQuantity,
                 defects: normalizedDefects
