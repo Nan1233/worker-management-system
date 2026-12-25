@@ -1,3 +1,4 @@
+import { gcWorkerHours } from "./gcWorkerHours";
 import type { MachineOption, ProductStandardOption } from "../../services/masterDataService";
 import type { FormState, DeductionState, MachineLineState } from "./processPageConfig";
 import type { ExtraFieldDefinition } from "./processExtraFields";
@@ -92,6 +93,7 @@ export function validateProcessForm(input: ValidationInput): string {
             return "XLBV: công việc gián tiếp/bên ngoài phải có mô tả.";
         }
     }
+    if (processCode === "GC" && usesMachineLineAccounting && !isCvkMode && !gcWorkerHours(form.gcWorkerTotalHours,form.gcWorkerDeductionHours)) return "Gia công: nhập tổng giờ công và khấu trừ công nhân từ 0 đến 12 giờ; khấu trừ không vượt tổng giờ.";
     if (selectedNg.includes("__otherNg") && !String(form.otherNgName || "").trim()) return "Vui lòng nhập tên NG khác trước khi nhập số lượng";
     if (selectedDeduction.includes("__otherDeduction") && !String(form.otherDeductionName || "").trim()) return "Vui lòng nhập lý do trừ giờ khác trước khi nhập số phút";
     for (const [index, line] of machineLines.entries()) {
