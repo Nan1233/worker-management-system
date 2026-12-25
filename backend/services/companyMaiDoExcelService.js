@@ -663,7 +663,8 @@ async function buildMaiDoCompanyWorkbook(value) {
   for (const report of buildMachineExcelRows(maiReports)) {
     if (String(report.operation_mode || '').trim().toUpperCase() !== 'MACHINE') continue;
     const hasLine = report.excelMachineLineId != null || (Array.isArray(report.machineLines) && report.machineLines.length > 0);
-    const hours = hasLine ? asNumber(report.actual_time_hours) : null;
+    const savedHours = hasLine ? asNumber(report.actual_time_hours) : null;
+    const hours = savedHours !== null && savedHours >= 0 ? savedHours : null;
     const plan = hasLine ? asNumber(report.maximum_output) : null;
     const output = hasLine ? asNumber(report.actual_output) : null;
     const status = hours === null || hours < 0 ? 'MISSING_RUN_HOURS' : (report.runHoursStatus || '');
