@@ -27,7 +27,7 @@ function buildMonthlySummaries(rows,processes){
   const storedNet=invalidK2Hours?null:asNumber(row.actual_time);
   const gross=invalidK2Hours?null:asNumber(row.total_time), deduction=invalidK2Hours?null:asNumber(row.deduction_time);
   // Legacy split reports stored zero parent actual_time; recover net only from saved time fields.
-  const net=['MAI','DO'].includes(code)&&machine&&storedNet===0&&gross!==null&&deduction!==null&&deduction>=0&&gross>=deduction?gross-deduction:storedNet;
+  const net=code==='DO'&&machine&&storedNet===0&&gross!==null&&deduction!==null&&deduction>=0&&gross>=deduction?gross-deduction:storedNet;
   const target=calculateMaiDoTarget({hours:net,hourlyStandard:asNumber(row.standard_output),factor,output});
   groups.get(key).rows.push({report:row,output,plannedOutput:target.plannedOutput,ok:row.tt_ok,ng:row.tt_ng,net,gross,deduction});
  }
@@ -35,7 +35,7 @@ function buildMonthlySummaries(rows,processes){
   let score=calculateMaiDoMonthlyScore(rows);
   // K2 saved output remains independent of missing hours or plan.
   // Achievement and score still require complete numerator and denominator coverage.
-  if(identity.process_code==='K2'&&score.output===null){
+  if(['MAI','K2'].includes(identity.process_code)&&score.output===null){
    const values=rows.map(row=>row.output);
    const total=values.every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0)?values.reduce((sum,v)=>sum+v,0):null;
    score={...score,output:total!==null&&Number.isFinite(total)?total:null};

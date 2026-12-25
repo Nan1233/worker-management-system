@@ -215,10 +215,10 @@ exports.getSummary = async (req, res, next) => {
       const months=[...buildMaiDoMonthlySummaries(rows),...buildInspectionMonthlySummaries(rows)];
       const covered=months.reduce((sum,row)=>sum+row.report_count,0)===rows.length;
       item.planned_quantity=covered?sumGc(months,'planned_output'):null;
-      if(rows.every(row=>String(row.process_code||'').trim().toUpperCase()==='K2')){
+      if(rows.every(row=>['MAI','K2'].includes(String(row.process_code||'').trim().toUpperCase()))){
         const hours=covered?sumGc(months,'actual_time'):null;
         item.planned_minutes=hours===null?null:hours*60;
-        const plans=rows.map(row=>buildInspectionMonthlySummaries([row])[0]?.planned_output ?? null);
+        const plans=rows.map(row=>(String(row.process_code||'').trim().toUpperCase()==='MAI'?buildMaiDoMonthlySummaries([row]):buildInspectionMonthlySummaries([row]))[0]?.planned_output ?? null);
         item.plan_count=covered&&plans.every(value=>value!==null)?plans.filter(value=>value>0).length:null;
       }
     }
