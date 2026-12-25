@@ -1,3 +1,4 @@
+import DisplayPreferences, { useDisplaySidebar } from "../components/system/DisplayPreferences";
 import { useEffect, useState, type FormEvent } from "react";
 import { Bell, ChevronRight, CircleGauge, LogOut, Menu, Search, X } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -26,6 +27,7 @@ export default function MasterControlLayout() {
     const [access, setAccess] = useState<AccessState>({ status: "checking" });
     const [attempt, setAttempt] = useState(0);
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useDisplaySidebar();
     const [search, setSearch] = useState("");
 
     useEffect(() => {
@@ -56,7 +58,7 @@ export default function MasterControlLayout() {
         navigate(`${controlPath("users")}${term ? `?search=${encodeURIComponent(term)}` : ""}`);
     };
 
-    return <div className="mcc-shell">
+    return <div className="mcc-shell" data-sidebar-collapsed={sidebarCollapsed}>
         <aside id="mcc-mobile-sidebar" className={`mcc-sidebar${mobileOpen ? " open" : ""}`} aria-label="Master Control Center">
             <div className="mcc-brand">
                 <span className="mcc-brand-mark" aria-hidden="true"><CircleGauge size={18} /></span>
@@ -68,7 +70,7 @@ export default function MasterControlLayout() {
                     <div className="mcc-nav-heading">{group.label}</div>
                     {group.modules.map((item) => {
                         const Icon = item.icon;
-                        return <NavLink key={item.path || "overview"} to={controlPath(item.path)} end={item.path === ""} className={({ isActive }) => `mcc-nav-link${isActive ? " active" : ""}`}>
+                        return <NavLink key={item.path || "overview"} to={controlPath(item.path)} end={item.path === ""} title={item.label} aria-label={item.label} className={({ isActive }) => `mcc-nav-link${isActive ? " active" : ""}`}>
                             <Icon size={16} aria-hidden="true" />
                             <span>{item.label}</span>
                             {STATUS_LABEL[item.status] ? <em className={`mcc-nav-tag mcc-nav-tag-${item.status}`}>{STATUS_LABEL[item.status]}</em> : null}
@@ -76,12 +78,12 @@ export default function MasterControlLayout() {
                     })}
                 </div>)}
             </nav>
-            <Link className="mcc-back" to="/admin"><LogOut size={15} aria-hidden="true" />Về Admin Console</Link>
+            <Link className="mcc-back" to="/admin" aria-label="Về Admin Console" title="Về Admin Console"><LogOut size={15} aria-hidden="true" /><span>Về Admin Console</span></Link>
         </aside>
         {mobileOpen ? <button type="button" className="mcc-backdrop" aria-label="Đóng menu" onClick={() => setMobileOpen(false)} /> : null}
 
         <div className="mcc-main">
-            <header className="mcc-topbar">
+            <header className="mcc-topbar"><button type="button" className="mcc-icon-btn mcc-desktop-toggle" aria-label="Thu gọn hoặc mở rộng sidebar" aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(v => !v)}><Menu size={18}/></button>
                 <button type="button" className="mcc-icon-btn mcc-only-mobile" aria-label="Mở menu" aria-expanded={mobileOpen} aria-controls="mcc-mobile-sidebar" onClick={() => setMobileOpen(true)}><Menu size={18} /></button>
                 <nav className="mcc-breadcrumb" aria-label="Breadcrumb">
                     <Link to="/admin">Admin</Link>
@@ -93,6 +95,7 @@ export default function MasterControlLayout() {
                     <Search size={15} aria-hidden="true" />
                     <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm tài khoản theo tên, username, mã CN" aria-label="Tìm tài khoản" />
                 </form>
+                <DisplayPreferences />
                 {can("NOTIFICATION_VIEW") ? <Link to="/admin/notifications" className="mcc-icon-btn mcc-bell" aria-label="Thông báo">
                     <Bell size={17} />{unreadCount > 0 ? <b>{unreadCount > 9 ? "9+" : unreadCount}</b> : null}
                 </Link> : null}
