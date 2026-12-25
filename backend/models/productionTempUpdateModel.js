@@ -306,6 +306,12 @@ module.exports = {
                         error.isPublic = true; error.details = lockedCapacity.errors; throw error;
                     }
                 }
+                if (gcAccounting.isGcMachine(current) && normalizedMachineLines.length === 1) {
+                    const line = normalizedMachineLines[0];
+                    data.total_time = line.machine_time_hours;
+                    data.actual_time = line.actual_time_hours;
+                    data.deduction_time = line.deduction_time_hours;
+                }
                 data.machine_lines = normalizedMachineLines;
             }
             let dailyHoursMachineLines = normalizedMachineLines;
