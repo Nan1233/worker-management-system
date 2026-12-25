@@ -381,3 +381,6 @@
   .pending-review-screen .pending-filter-card input,
   .pending-review-screen .pending-filter-card select { font-size: 16px !important; }
 }
+
+.pending-filter-card .pending-date-filter input[type=date]{min-width:0;min-height:34px;font-variant-numeric:tabular-nums}
+@media(max-width:767px){.pending-filter-card .pending-date-filter input[type=date]{min-height:44px;font-size:16px}}
