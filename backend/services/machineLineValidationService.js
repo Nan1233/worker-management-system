@@ -42,7 +42,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
         const quantityLabel = can ? "số không âm, tối đa 2 chữ số thập phân" : "số nguyên không âm";
         const k2 = Number(processId) === 5 && report ? shortageHours(report.extra_data) : {present:false,valid:true};
         if (!k2.valid || (k2.present && (!validateK2Hours(report).valid || machineLines.length !== 1))) return {valid:false,lines:[],totals:null,errors:{machine_lines:'Hợp đồng giờ Kiểm 2 không hợp lệ'}};
-        if (machineLines.length > maxMachines) {
+        if (Number(processId) !== 1 && machineLines.length > maxMachines) {
             errors.machine_lines = `Chỉ được chọn tối đa ${maxMachines} máy`;
             return { valid: false, lines: [], totals: null, errors };
         }
