@@ -1271,8 +1271,9 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
     for (const report of sortReports(processData.reports)) {
       const itemSettings = settingsForReport(report, baseSettings, processData.formulaSettingsByDate || {});
       const item = reportSnapshot(report, itemSettings);
-      const detailDeduction = reportDetailItems(report, code, 'deduction')
-        .reduce((sum, value) => sum + (detailValue(value, 'deduction') || 0), 0);
+      const deductionValues = reportDetailItems(report, code, 'deduction').map(value => detailValue(value, 'deduction'));
+      const detailDeduction = code === 'GC' && deductionValues.some(value => value === null || value < 0)
+        ? null : deductionValues.reduce((sum, value) => sum + (value || 0), 0);
       const defectItems = reportDetailItems(report, code, 'defect');
       const strictNg = code === 'XLBV' || code === 'SX3' || code === 'GC';
       const validNg = require('../../shared/productionMetricPrimitives.cjs').validProcessQuantity;
@@ -1284,7 +1285,7 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       // inconsistencies so they can be repaired at their source.
       const approvedDeduction = asNumber(report.calculationSnapshot?.deductionTime
         ?? calculateProductionMetrics(report, itemSettings).deductionTime);
-      const deductionDiff = approvedDeduction === null ? null : approvedDeduction - detailDeduction;
+      const deductionDiff = approvedDeduction === null || detailDeduction === null ? null : approvedDeduction - detailDeduction;
       // Unknown approved NG must not reconcile as zero even when details sum to zero.
       const approvedNg = item.ng == null || !Number.isFinite(item.ng) ? null : item.ng;
       const ngDiff = approvedNg === null || detailNg === null ? null : approvedNg - detailNg;

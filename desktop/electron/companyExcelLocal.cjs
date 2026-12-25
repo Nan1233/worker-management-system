@@ -794,13 +794,8 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
 
   writeDetailColumns(row, report, layout, [], []);
 
-  if (normalizeCode(report.process_code) === 'GC' && normalizeCode(report.operation_mode) === 'MACHINE') {
-    setCell(row, fixed.deductionTotal, canonical.deductionTime, '0.00');
-    setCell(row, fixed.actualTime, canonical.actualTime, '0.00');
-  } else {
-    setFormula(row, fixed.deductionTotal, `SUM(K${rowNumber}:Z${rowNumber})`, metrics.deductionTotal, '0.00');
-    setFormula(row, fixed.actualTime, `MAX(0,G${rowNumber}-J${rowNumber})`, metrics.actualTime, '0.00');
-  }
+  setCell(row, fixed.deductionTotal, canonical.deductionTime, '0.00');
+  setCell(row, fixed.actualTime, canonical.actualTime, '0.00');
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
   setCell(row, fixed.product, safeText(report.product_code || report.product_name));
   setCell(row, fixed.standardOutput, canonical.plannedOutput, '#,##0.00');
