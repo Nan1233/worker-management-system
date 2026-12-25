@@ -543,6 +543,16 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       && (!maiDo || (standardRate >= 0 && factor !== null && factor >= 0 && factor <= 1))
       ? visibleHours * standardRate * factor : null;
     const targetColumn = standardColumn || expectedOutputColumn;
+    // MAI machine rows can have a saved physical capacity independent of
+    // their worker target. The existing target column remains worker credit.
+    // Preserve machine snapshot separately on the row for downstream consumers.
+    const maiMachineCapacity = code === "MAI" && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE'
+      ? (report.machinePlannedOutput ?? report.machine_planned_output
+        ?? report.machinePerformance?.maximum_output ?? report.machine_performance?.maximum_output ?? null)
+      : null;
+    if (code === "MAI" && maiMachineCapacity !== null && maiMachineCapacity !== undefined) {
+      values.machinePlannedOutput = asNumeric(maiMachineCapacity);
+    }
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;

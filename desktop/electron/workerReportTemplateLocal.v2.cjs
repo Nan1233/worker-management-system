@@ -573,8 +573,16 @@ function addDerivedColumns(sheet, headerRow, contract) {
 // working hours. Training % is a separate display field.
 function plannedOutputFor(report) {
   const has = (value) => value !== null && value !== undefined && String(value).trim() !== '';
-  let trainingPercent = 100;
-  if (has(report.training_percent_snapshot)) trainingPercent = number(report.training_percent_snapshot);
+  const isMai = String(report.process_code || '').trim().toUpperCase() === 'MAI'
+    || (!String(report.process_code || '').trim() && Number(report.process_id) === 2);
+  let trainingPercent = isMai ? null : 100;
+  if (isMai) {
+    const snapshot = report.training_percent_snapshot;
+    if (has(snapshot) && Number.isFinite(Number(snapshot))
+      && Number(snapshot) >= 0 && Number(snapshot) <= 100) {
+      trainingPercent = Number(snapshot);
+    }
+  } else if (has(report.training_percent_snapshot)) trainingPercent = number(report.training_percent_snapshot);
   else if (has(report.training_percent)) trainingPercent = number(report.training_percent);
   const exportTimes = resolveWorkerParticipationTimes(report);
   const perHour = has(report.standard_output) ? number(report.standard_output) : null;
@@ -627,7 +635,7 @@ function applyReportRow(row, report, contract, processData, index) {
   const { planned, trainingPercent, perHour } = plannedOutputFor(report);
   if (contract.cols.training) {
     const cell = row.getCell(contract.cols.training);
-    cell.value = trainingPercent / 100;
+    cell.value = trainingPercent === null ? null : trainingPercent / 100;
     cell.numFmt = '0%';
   }
   if (contract.cols.standard) {
