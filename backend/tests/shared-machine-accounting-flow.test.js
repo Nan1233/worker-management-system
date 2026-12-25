@@ -175,7 +175,9 @@ test('shared-machine scanner is read-only and never creates events automatically
 test('split GC reports re-check the 12-hour cap under the worker lock only once per group', () => {
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   assert.match(source, /data\._daily_hours_machine_lines = machineLines/);
-  assert.match(source, /childData\._skip_daily_hours_enforcement = index > 0/);
+  assert.match(source, /childData\._skip_daily_hours_enforcement = Boolean\(gcWorkerGroup\) \|\| index > 0/);
+  assert.match(source, /await query\(parentConnection, "SELECT id FROM workers WHERE id=\? FOR UPDATE", \[workerId\]\)/);
+  assert.match(source, /await validateGcGroupHours\(parentConnection, gcWorkerGroup\);\s*await createWorkerGroup\(parentConnection, gcWorkerGroup\)/);
   const guardSource = fs.readFileSync(path.join(root, 'models/productionTempDailyHoursPolicy.js'), 'utf8');
   assert.match(guardSource, /SELECT id FROM workers WHERE id=\? FOR UPDATE/);
   assert.match(fs.readFileSync(path.join(root, 'models/productionTempCreateModel.js'), 'utf8'), /enforceDailyHoursLocked\(executor, data\)/);
@@ -187,7 +189,7 @@ test('GC process code is resolved from the database when the client sends only p
   const dailyPolicy = fs.readFileSync(path.join(root, 'models/productionTempDailyHoursPolicy.js'), 'utf8');
   assert.match(dailyPolicy, /const resolvedProcessCode = String\(processRows\?\.\[0\]\?\.process_code/);
   assert.match(dailyPolicy, /if \(resolvedProcessCode\) \{\s*data\.process_code = resolvedProcessCode;/);
-  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
+  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines, data\)/);
   assert.match(source, /const authoritativeProcess = await query\(executor,/);
   assert.match(source, /createSubmissionService = \(\{ executor = db,/);
   assert.match(source, /data\.process_code = authoritativeCode;/);
@@ -312,7 +314,7 @@ test('Mài preserves repeated machine/product runs as separate reports', () => {
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   const groupingSource = fs.readFileSync(path.join(root, 'services/productionMachineReportGrouping.js'), 'utf8');
   assert.match(groupingSource, /const shouldSplitMachineReports = \(data, machineLines\) =>[\s\S]*isGiaCongProcess\(data\) \|\| isMaiProcess\(data\)/);
-  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
+  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines, data\)/);
   assert.doesNotMatch(source, /DO_SINGLE_MACHINE_REQUIRED/);
   assert.match(groupingSource, /line\.product_code/);
   assert.match(groupingSource, /:line:/);
@@ -347,17 +349,18 @@ test('MAI child identity uses run position to distinguish identical machine and 
   assert.match(source, /processCodeOf\(data\) === "MAI"/);
   assert.match(source, /mai-run:/);
   assert.match(source, /\$\{index\}/);
-  assert.match(submission, /\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
-  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, machineLines: \[reportMachineLines\[index\]\] \}\)/);
+  assert.match(submission, /\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines, data\)/);
+  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, processId: data.process_id, machineLines: \[reportMachineLines\[index\]\] \}\)/);
 });
 
-test('dashboard worker-hour metrics use GC MACHINE worker participation lines, not parent report actual_time', () => {
+test('dashboard worker-hour metrics count independent GC attendance once, never machine participation', () => {
   const source = fs.readFileSync(path.join(root, 'controllers/dashboardController.js'), 'utf8');
-  assert.ok(source.includes("UPPER(p.process_code)='GC' AND UPPER(COALESCE(r.operation_mode,''))='MACHINE' THEN COALESCE(x.worker_hours,0)"));
-  assert.ok(source.includes('AS actual_worker_hours,COALESCE(SUM(x.earned_standard_hours),0) AS earned_standard_hours FROM production_reports r JOIN processes p ON p.id=r.process_id LEFT JOIN'));
-  assert.ok(source.includes('AS worker_hours FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers'));
-  assert.ok(source.includes('SUM(CASE WHEN COALESCE(machine_time_hours,0)>0 THEN machine_time_hours ELSE 0 END) AS worker_hours'));
-  assert.ok(source.includes("COALESCE(ml.worker_hours,0) ELSE COALESCE(r.actual_time,0) END"));
+  assert.match(source, /SELECT MIN\(gr\.id\)/);
+  assert.match(source, /officialReportSql\("gr"\)/);
+  assert.match(source, /g\.worker_id IS NULL OR g\.worker_total_hours IS NULL OR g\.worker_deduction_hours IS NULL/);
+  assert.match(source, /g\.worker_total_hours-g\.worker_deduction_hours ELSE 0 END/);
+  assert.equal((source.match(/\$\{gcWorkerHoursAggregateSql\(\)\} AS (?:actual_worker_hours|worker_hours)/g)||[]).length, 2);
+  assert.doesNotMatch(source, /THEN COALESCE\((?:x|ml)\.worker_hours,0\)/);
 });
 
 
