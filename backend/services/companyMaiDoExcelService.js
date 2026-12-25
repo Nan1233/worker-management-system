@@ -500,9 +500,10 @@ async function buildMaiDoCompanyWorkbook(value) {
   machineSheet.addRow(['Ngày', 'Máy', 'Mã sản phẩm', 'ID báo cáo', 'ID dòng máy', 'Giờ chạy máy', 'KH máy', 'TT', 'TT/KH', 'Trạng thái giờ chạy']);
   for (const report of buildMachineExcelRows(maiReports)) {
     if (String(report.operation_mode || '').trim().toUpperCase() !== 'MACHINE') continue;
-    const hours = asNumber(report.actual_time_hours);
-    const plan = asNumber(report.maximum_output);
-    const output = asNumber(report.actual_output);
+    const hasLine = report.excelMachineLineId != null || (Array.isArray(report.machineLines) && report.machineLines.length > 0);
+    const hours = hasLine ? asNumber(report.actual_time_hours) : null;
+    const plan = hasLine ? asNumber(report.maximum_output) : null;
+    const output = hasLine ? asNumber(report.actual_output) : null;
     const status = hours === null || hours < 0 ? 'MISSING_RUN_HOURS' : (report.runHoursStatus || '');
     const row = machineSheet.addRow([normalizeDateKey(report.work_date), report.machine_no, report.product_code || report.product_name,
       report.id, report.excelMachineLineId ?? null, hours, plan, output,
