@@ -138,9 +138,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
           totals.deduction += Math.min(gross, Math.max(0, deduction));
           return totals;
         }, { gross: 0, deduction: 0 });
-        const actual = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.gross - lineTimeTotals.deduction : data.actual_time);
-        const total = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
-        const deduction = hm(isMachineReport && rawMachineLines.length ? lineTimeTotals.deduction : data.deduction_time);
+        const isMaiMachineEdit = (s(data.process_code).trim().toUpperCase() === "MAI" || (!s(data.process_code).trim() && Number(data.process_id) === 2)) && isMachineReport;
+        const actual = hm(!isMaiMachineEdit && isMachineReport && rawMachineLines.length ? lineTimeTotals.gross - lineTimeTotals.deduction : data.actual_time);
+        const total = hm(!isMaiMachineEdit && isMachineReport && rawMachineLines.length ? lineTimeTotals.gross : data.total_time);
+        const deduction = hm(!isMaiMachineEdit && isMachineReport && rawMachineLines.length ? lineTimeTotals.deduction : data.deduction_time);
         const firstLine = editMachineLines[0];
         const nextForm: FormState = {
           ...initialForm,
@@ -210,8 +211,9 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       const selectedLineDeductions: string[] = [];
       rawLineDeductions.forEach((d: any) => { const key = findDeductionKey(d); const minutes = d.minutes ?? d.deduction_minutes ?? n(d.hours) * 60; if (key) { (lineDeductions as any)[key] = String(Math.round(n(minutes))); selectedLineDeductions.push(key); } });
       const deductionTimeHours = n(line.deduction_time_hours);
-      const actualTimeHours = Math.max(0, n(line.machine_time_hours) - deductionTimeHours);
-      const time = hm(actualTimeHours);
+      const isMai = s(report.process_code).trim().toUpperCase() === "MAI" || (!s(report.process_code).trim() && Number(report.process_id) === 2);
+      const actualTimeHours = isMai ? line.actual_time_hours : Math.max(0, n(line.machine_time_hours) - deductionTimeHours);
+      const time = actualTimeHours == null || s(actualTimeHours).trim() === "" ? { hours: "", minutes: "" } : hm(Number(actualTimeHours));
       return { ...createEmptyMachineLine(), otherNgName: s(customNg?.defect_name), otherDeductionName: s(customDeduction?.deduction_name), machineCode: s(line.machine_code), productCode: s(line.product_code), grindingMachineNo: s(line.grinding_machine_no ?? dataFromReportGrindingMachine(report)), hours: time.hours, minutes: time.minutes, deductions: lineDeductions, selectedDeductions: selectedLineDeductions, adjustmentMinutes: s(line.adjustment_minutes ?? ""), adjustmentCount: s(line.adjustment_count ?? ""), okQuantity: s(line.ok_quantity ?? ""), ngQuantity: s(line.ng_quantity ?? ""), standardOutputPerHour: n(line.standard_output), standardTimeSeconds: line.standard_time_seconds ?? null, standardSource: line.standard_source || null, selectedDefects, defects, machineEventId: line.machine_event_id ?? null } as any;
     }));
     const existingOtherDeduction = sourceDeductions.find((item: any) => /^CUSTOM_DED_/i.test(s(item.deduction_code)));
@@ -325,6 +327,18 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
+    if (source === "pending" && capabilities.processCode === "MAI" && operationMode === "MACHINE" && String(report.operation_mode).toUpperCase() === "MACHINE") {
+      // Parent attendance is independent of physical machine runs.
+      payload.actual_time = actualHours;
+      payload.deduction_time = Number.isFinite(deductionHours) ? deductionHours : 0;
+      payload.total_time = totalHours;
+      // Preserve exact stored attendance when the displayed minute values are unchanged.
+      if (actualHours === Number(hm(n(report.actual_time)).hours) + Number(hm(n(report.actual_time)).minutes) / 60 && Math.round(payload.deduction_time * 60) === Math.round(n(report.deduction_time) * 60)) {
+        payload.actual_time = report.actual_time;
+        payload.deduction_time = report.deduction_time;
+        payload.total_time = report.total_time;
+      }
+    }
     }
     if (!approvedMachineNoteOnly) {
       // Never silently erase historical deductions when the edit screen cannot
