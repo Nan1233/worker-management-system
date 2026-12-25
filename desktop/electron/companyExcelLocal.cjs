@@ -834,7 +834,12 @@ function guardMaiMixedBasis(workbook, reports) {
       row.eachCell({ includeEmpty: false }, cell => {
         const formula = cell.formula;
         if (!formula) return;
-        // Suppress legacy aggregate formulas, not report-level data.
+        // Suppress only ambiguous hours/plan totals and dependent ratios.
+        const column = cell.col;
+        const ambiguous = name === 'TT Mài'
+          ? [10, 33, 35, 37].includes(column)
+          : /'TT Mài'!\$(?:J|AG)\$\d+/i.test(formula);
+        if (!ambiguous) return;
         cell.value = { formula: 'IF(TRUE,"",'+formula.replace(/^\+/,'')+')', result: '' };
       });
     });
