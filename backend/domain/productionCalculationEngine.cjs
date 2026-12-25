@@ -122,7 +122,8 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const enteredOutput = hourlyCode ? strictProcessQuantity(report.actual_output, hourlyCode) : asInteger(report.actual_output ?? fallbackEnteredOutput);
   const hasSnapshotField = Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot');
   const snapshotMissing = hasSnapshotField && (report.training_percent_snapshot === null || report.training_percent_snapshot === undefined || String(report.training_percent_snapshot).trim() === '');
-  const trainingPercent = snapshotMissing
+  const maiSnapshot = asNumber(report.training_percent_snapshot);
+  const trainingPercent = isMai ? (maiSnapshot !== null && maiSnapshot >= 0 && maiSnapshot <= 100 ? maiSnapshot : null) : snapshotMissing
     ? null
     : normalizeTrainingPercent(hasSnapshotField ? report.training_percent_snapshot : report.training_percent);
   const factor = trainingPercent === null ? null : trainingPercent / 100;
@@ -183,7 +184,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   return {
     trainingPercent,
     trainingFactor: factor,
-    trainingSnapshotAvailable: !snapshotMissing,
+    trainingSnapshotAvailable: isMai ? trainingPercent !== null : !snapshotMissing,
     workingTime,
     deductionTime,
     actualTime,

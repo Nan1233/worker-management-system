@@ -123,6 +123,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
   const resolved = resolveSettings(settings);
   const processCode = resolveHourlyProcessCode(report);
+  const isMai = rawProcessCode === 'MAI' || (!rawProcessCode && Number(report.process_id) === 2);
   const sx3=normalizeCode(report.process_code)==='SX3'||(!normalizeCode(report.process_code)&&[9,60005].includes(Number(report.process_id)));
   const savedQuantity=value=>{
     if (!['number','string'].includes(typeof value)||!/^\d+(?:\.0+)?$/.test(String(value).trim())) return null;
@@ -145,7 +146,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
       || report.training_percent_snapshot === undefined
       || String(report.training_percent_snapshot).trim() === '');
   const maiDoTraining = asNumber(report.training_percent_snapshot);
-  const trainingPercent = sx3 || processCode==='K2' || ['MAI','DO','GC'].includes(normalizeCode(report.process_code))
+  const trainingPercent = isMai || sx3 || processCode==='K2' || ['MAI','DO','GC'].includes(normalizeCode(report.process_code))
     ? (maiDoTraining !== null && maiDoTraining >= 0 && maiDoTraining <= 100 ? maiDoTraining : null)
     : snapshotMissing
     ? null
@@ -164,11 +165,11 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
 
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
-  const missingMaiRun = processCode === 'MAI' && machinePerformance?.runHoursStatus === 'MISSING_RUN_HOURS';
+  const missingMaiRun = isMai && machinePerformance?.runHoursStatus === 'MISSING_RUN_HOURS';
   const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0 || missingMaiRun;
 
   const isInspection = ['K1','K2'].includes(processCode);
-  const adjustedOutput = ['MAI','DO'].includes(normalizeCode(report.process_code)) ? asNumber(report.actual_output) : (sx3 || isInspection || commonHourly)?enteredOutput:calculateAdjustedOutput({
+  const adjustedOutput = (isMai || normalizeCode(report.process_code) === 'DO') ? asNumber(report.actual_output) : (sx3 || isInspection || commonHourly)?enteredOutput:calculateAdjustedOutput({
     enteredOutput,
     ok,
     countedNg: ng.countedNg,
@@ -190,7 +191,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     machinePlannedOutput = machinePerformance.maximum_output == null || String(machinePerformance.maximum_output).trim() === '' ? null : asNumber(machinePerformance.maximum_output);
     machineAchievement = machinePlannedOutput > 0 && adjustedOutput !== null ? adjustedOutput / machinePlannedOutput : null;
     // Do not replace worker credit with physical machine capacity on MAI.
-    if (processCode !== 'MAI') {
+    if (!isMai) {
       plannedOutput = machinePlannedOutput;
       achievement = machineAchievement;
     }
@@ -202,7 +203,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
       : null;
   }
 
-  if (['MAI','DO'].includes(normalizeCode(report.process_code))) {
+  if (isMai || normalizeCode(report.process_code) === 'DO') {
     const net = (normalizeCode(report.operation_mode) === 'MACHINE' || hasMachinePerformance) && actualTime === 0 && workingTime !== null
       && deductionTime !== null && deductionTime >= 0 && workingTime >= deductionTime
       ? workingTime - deductionTime : actualTime;
@@ -246,7 +247,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     ...(sx3?{score:null}:{}),
     trainingPercent,
     trainingFactor: factor,
-    trainingSnapshotAvailable: !(
+    trainingSnapshotAvailable: isMai ? trainingPercent !== null : !(
       Object.prototype.hasOwnProperty.call(report, 'training_percent_snapshot')
       && (report.training_percent_snapshot === null || report.training_percent_snapshot === undefined || String(report.training_percent_snapshot).trim() === '')
     ),
