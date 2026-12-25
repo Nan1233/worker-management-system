@@ -7,7 +7,7 @@
   --ui-text:#193a59;--ui-primary:#1768c8;--ui-primary-soft:#edf5ff;--ui-radius:12px;--ui-control-radius:9px;
   background:radial-gradient(circle at 50% -10%,rgba(23,104,200,.07),transparent 38%),var(--ui-bg)!important;
 }
-.worker-form-shell{max-width:980px!important}
+.worker-form-shell{max-width:100%!important}
 .worker-form-card{
   background:var(--ui-surface)!important;border:1px solid var(--ui-border)!important;border-radius:var(--ui-radius)!important;
   box-shadow:0 5px 18px rgba(28,65,101,.055)!important;
@@ -39,7 +39,7 @@
 .machine-card-header{padding-bottom:8px!important;border-bottom:1px solid #edf2f6!important}
 .machine-card-number{background:#eaf3ff!important;color:#1764b9!important}
 .machine-card-badge{background:#f2f7fc!important;border:1px solid #dbe6f0!important;color:#587087!important}
-.machine-section-title{color:#48647e!important;font-size:10.5px!important;letter-spacing:.01em}
+.machine-section-title{color:#48647e!important;font-size:calc(var(--ktc-font-size,13px) - 2px)!important;letter-spacing:.01em}
 
 .machine-worker-time-grid{align-items:stretch!important}
 .machine-worker-time-grid .worker-time-item{background:#fbfdff!important;border:1px solid #dce7f1!important;border-radius:9px!important}
@@ -82,8 +82,8 @@
 /* Desktop UX refinement: use the available workspace without changing the form structure. */
 @media (min-width: 1101px){
   .worker-form-page{padding-inline:20px!important;}
-  .worker-form-shell{width:min(100%,1180px)!important;max-width:1180px!important;}
-  .worker-sticky-context{max-width:1180px!important;margin-inline:auto!important;}
+  .worker-form-shell{width:100%!important;max-width:100%!important;}
+  .worker-sticky-context{max-width:100%!important;margin-inline:auto!important;}
   .worker-form-card{padding:16px!important;}
   .worker-machine-workspace{padding:14px!important;}
   .machine-lines-list{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;}
@@ -96,8 +96,8 @@
   min-height:40px!important;
   border-radius:8px!important;
 }
-.machine-card-header .machine-card-title-wrap strong{font-size:13px!important;}
-.machine-card-header .machine-card-title-wrap>div>span{font-size:10px!important;color:#7890a6!important;}
+.machine-card-header .machine-card-title-wrap strong{font-size:calc(var(--ktc-font-size,13px) + 0px)!important;}
+.machine-card-header .machine-card-title-wrap>div>span{font-size:calc(var(--ktc-font-size,13px) - 2px)!important;color:#7890a6!important;}
 .machine-card-badge{font-weight:700!important;}
 .machine-worker-time-grid .worker-time-item[data-worker-time="machine-net"]{
   border-color:#b9ddc9!important;
@@ -117,12 +117,12 @@
 }
 .machine-quantity-row>label:first-child{border-color:#cfe0f2!important;background:#f5f9ff!important;}
 .machine-quantity-row>label:nth-child(2){border-color:#f1c7d0!important;background:#fff6f8!important;}
-.machine-quantity-row>label>input{font-size:15px!important;font-weight:800!important;}
+.machine-quantity-row>label>input{font-size:calc(var(--ktc-font-size,13px) + 2px)!important;font-weight:800!important;}
 .worker-dropdown-title-main{min-width:0!important;}
 .worker-dropdown-title-main small{color:#71879b!important;font-weight:600!important;}
 .worker-form-card-basic .worker-mode-panel{margin-bottom:2px!important;}
 @media (min-width:681px) and (max-width:1100px){
-  .worker-form-shell{width:min(100%,1040px)!important;max-width:1040px!important;}
+  .worker-form-shell{width:100%!important;max-width:100%!important;}
 }
 @media (max-width:680px){
   .worker-form-page{padding-inline:8px!important;}
@@ -193,7 +193,7 @@
 
   .worker-form-shell{
     width:100%!important;
-    max-width:1280px!important;
+    max-width:100%!important;
   }
 
   .worker-form-card-basic{
@@ -249,7 +249,7 @@
     height:30px!important;
     min-width:30px!important;
     border-radius:8px!important;
-    font-size:12px!important;
+    font-size:calc(var(--ktc-font-size,13px) - 1px)!important;
   }
 
   .machine-selection-grid{
@@ -271,7 +271,7 @@
   .machine-section-title{
     margin:0 0 6px!important;
     padding-left:2px!important;
-    font-size:11px!important;
+    font-size:calc(var(--ktc-font-size,13px) - 2px)!important;
     font-weight:800!important;
     color:#365a78!important;
   }
@@ -289,7 +289,7 @@
   }
 
   .machine-worker-time-grid .worker-time-item > label{
-    font-size:10.5px!important;
+    font-size:calc(var(--ktc-font-size,13px) - 2px)!important;
     margin-bottom:6px!important;
   }
 
@@ -322,7 +322,7 @@
     min-height:40px!important;
     height:40px!important;
     padding:0 11px!important;
-    font-size:11px!important;
+    font-size:calc(var(--ktc-font-size,13px) - 2px)!important;
   }
 
   .machine-detail-dropdown-item .worker-dropdown-title-main{
@@ -354,7 +354,7 @@
 
   .worker-form-shell{
     width:100%!important;
-    max-width:1120px!important;
+    max-width:100%!important;
   }
 
   .worker-machine-workspace{
@@ -458,7 +458,7 @@
   display:grid!important;
   place-items:center!important;
   border-radius:8px!important;
-  font-size:11px!important;
+  font-size:calc(var(--ktc-font-size,13px) - 2px)!important;
   font-weight:800!important;
 }
 .worker-form-card .worker-card-title{
@@ -469,7 +469,7 @@
 .worker-form-card .worker-card-subtitle{
   margin:4px 0 0!important;
   color:#71869a!important;
-  font-size:12px!important;
+  font-size:calc(var(--ktc-font-size,13px) - 1px)!important;
   line-height:1.5!important;
 }
 .worker-form-card .worker-field-label,
@@ -477,7 +477,7 @@
 .worker-form-card .worker-time-item>label{
   display:block!important;
   margin-bottom:6px!important;
-  font-size:12px!important;
+  font-size:calc(var(--ktc-font-size,13px) - 1px)!important;
   line-height:1.4!important;
 }
 .worker-form-card .worker-text-input,
@@ -486,7 +486,7 @@
 .worker-form-card .worker-field-block textarea{
   min-height:42px!important;
   padding:9px 11px!important;
-  font-size:14px!important;
+  font-size:calc(var(--ktc-font-size,13px) + 1px)!important;
 }
 .worker-form-card .worker-basic-grid{
   gap:14px!important;
@@ -505,14 +505,14 @@
   margin-bottom:10px!important;
 }
 .worker-form-card .worker-selection-heading strong{
-  font-size:13px!important;
+  font-size:calc(var(--ktc-font-size,13px) + 0px)!important;
   line-height:1.4!important;
 }
 .worker-form-card .worker-selection-heading small{
   display:block!important;
   margin-top:3px!important;
   color:#71869a!important;
-  font-size:11px!important;
+  font-size:calc(var(--ktc-font-size,13px) - 2px)!important;
   line-height:1.45!important;
 }
 .worker-form-card .worker-time-grid,
@@ -526,7 +526,7 @@
 .worker-form-card .worker-time-part input,
 .worker-form-card .worker-time-item>input{
   min-height:42px!important;
-  font-size:15px!important;
+  font-size:calc(var(--ktc-font-size,13px) + 2px)!important;
 }
 .worker-form-card .worker-dropdown-box{
   margin-top:12px!important;
@@ -549,7 +549,7 @@
   .worker-form-page{padding:12px 8px 28px!important;}
   .worker-form-card{padding:13px!important;margin-bottom:10px!important;}
   .worker-form-card .worker-card-heading{margin-bottom:11px!important;padding-bottom:10px!important;}
-  .worker-form-card .worker-card-title{font-size:15px!important;}
+  .worker-form-card .worker-card-title{font-size:calc(var(--ktc-font-size,13px) + 2px)!important;}
   .worker-form-card .worker-basic-grid{gap:11px!important;}
   .worker-form-card .worker-time-item{padding:9px!important;}
   .worker-form-page .worker-action-group{padding:10px!important;}
