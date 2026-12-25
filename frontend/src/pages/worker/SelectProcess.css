@@ -371,13 +371,14 @@
 
     .process-list {
         width: 100%;
+        grid-template-columns: repeat(2,minmax(0,1fr));
     }
 
     .worker-process-card {
         min-height: 76px;
-        padding: 13px 14px;
-        grid-template-columns: 36px minmax(0, 1fr) 16px;
-        gap: 12px;
+        padding: 10px;
+        grid-template-columns: minmax(0,1fr);
+        gap: 6px;
         border-radius: 15px;
     }
 
@@ -393,13 +394,16 @@
     }
 
     .worker-process-content strong {
-        font-size: 15.5px;
+        font-size: var(--ktc-font-size,13px);
+        overflow-wrap: anywhere;
     }
 
     .worker-process-content small {
-        font-size: 11.5px;
+        font-size: calc(var(--ktc-font-size,13px) - 1px);
+        overflow-wrap: anywhere;
     }
 
+    .worker-process-arrow { display:none; }
     .worker-process-code {
         min-height: 20px;
         padding: 0 6px;
