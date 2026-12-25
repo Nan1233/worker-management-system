@@ -105,3 +105,15 @@
  .management-layout .management-mobile-nav button:focus-visible{outline:2px solid #1769d2;outline-offset:-2px}
 }
 @media(max-width:360px){.management-layout .management-mobile-overflow{grid-template-columns:minmax(0,1fr)!important}.management-layout .management-mobile-nav>button{margin-inline:0!important}}
+
+/* Desktop rail toggle: keep the same permitted navigation and accessible names. */
+.management-layout .management-sidebar-toggle{display:none}
+@media(min-width:801px){
+ .management-layout .management-sidebar-toggle{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:1px solid var(--ktc-border);border-radius:8px;background:var(--ktc-surface);color:var(--ktc-text);cursor:pointer;pointer-events:auto}
+ .management-layout[data-sidebar-collapsed="true"] .management-sidebar{width:56px!important;padding-inline:5px!important}
+ .management-layout[data-sidebar-collapsed="true"] .management-main{margin-left:56px!important}
+ .management-layout[data-sidebar-collapsed="true"] .management-sidebar-brand{padding-inline:0;justify-content:center}
+ .management-layout[data-sidebar-collapsed="true"] .management-sidebar-brand img{width:44px;max-width:100%}
+ .management-layout[data-sidebar-collapsed="true"] :is(.management-nav-group-title,.management-menu button span,.management-sidebar-account button span,.management-sidebar-footer){display:none!important}
+ .management-layout[data-sidebar-collapsed="true"] :is(.management-menu button,.management-sidebar-account button){justify-content:center!important;padding-inline:0!important;min-width:0!important}
+}
