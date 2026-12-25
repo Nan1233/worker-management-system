@@ -232,7 +232,7 @@ button { font-family:inherit; }
   .management-content, .worker-content { padding:12px 14px 20px; }
   .dashboard-content-grid { grid-template-columns:1fr; }
 }
-@media (max-width: 800px) {
+@media (max-width: 767px) {
   .management-sidebar, .worker-sidebar { display:none; }
   .management-main, .worker-main { margin-left:0; padding-bottom:72px; }
   .management-header, .worker-header { min-height:58px; padding:8px 12px; }
@@ -353,7 +353,7 @@ button { font-family:inherit; }
 
 
 /* Worker production: free horizontal space on compact desktop windows. */
-@media (min-width: 801px) and (max-width: 1439px) {
+@media (min-width: 768px) and (max-width: 1439px) {
   .worker-layout .worker-sidebar { display: none !important; }
   .worker-layout .worker-main { margin-left: 0 !important; width: 100% !important; min-width: 0 !important; }
   .worker-layout .worker-content { min-width: 0 !important; }
