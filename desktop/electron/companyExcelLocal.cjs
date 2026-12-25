@@ -1012,7 +1012,22 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
       const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
       const lines = getMachineLines(report).slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || num(a.id) - num(b.id));
+      const parseDetail = value => {
+        if (Array.isArray(value)) return value;
+        try {
+          const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+          return Array.isArray(parsed) ? parsed : Array.isArray(parsed?.defects) ? parsed.defects : [];
+        } catch (_error) { return []; }
+      };
       return (lines.length ? lines : [null]).map(line => {
+        const deductions = parseDetail(line?.deductions ?? line?.deductions_json).map(item => ({
+          deduction_type_id: Number(item?.deduction_type_id ?? item?.id) || undefined,
+          deduction_code: String(item?.deduction_code ?? item?.code ?? '').trim(),
+          deduction_name: String(item?.deduction_name ?? item?.name ?? '').trim(),
+          hours: Math.max(0, num(item?.hours ?? item?.time))
+        })).filter(item => item.hours > 0);
+        const deductionHours = deductions.length ? deductions.reduce((sum, item) => sum + item.hours, 0)
+          : Math.max(0, num(line?.deduction_time_hours), num(line?.adjustment_minutes) / 60);
         const run = nullable(line?.actual_time_hours);
         const rate = nullable(line?.standard_output);
         const plan = nullable(line?.maximum_output) ?? (run === null || rate === null ? null : run * rate);
@@ -1021,10 +1036,10 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         return { ...report, machine_no: line?.machine_code ?? report.machine_no,
           product_code: line?.product_code ?? report.product_code, product_name: line?.product_code ?? report.product_name,
           machineLines: line ? [line] : [], actual_time: run, total_time: nullable(line?.machine_time_hours),
-          deduction_time: nullable(line?.deduction_time_hours), actual_output: line ? ok + ng : null,
+          deduction_time: line ? deductionHours : null, actual_output: line ? ok + ng : null,
           tt_ok: ok, tt_ng: ng, standard_time_seconds: line?.standard_time_seconds,
-          deductions: Array.isArray(line?.deductions) ? line.deductions : [],
-          defects: Array.isArray(line?.defects) ? line.defects : [],
+          deductions,
+          defects: parseDetail(line?.defects ?? line?.defects_json),
           legacyMaiMachine: { run, plan } };
       });
     }) : reports;
