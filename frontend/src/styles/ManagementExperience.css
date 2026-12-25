@@ -232,10 +232,10 @@
   border-color: var(--mg-border);
   border-radius: var(--mg-radius);
 }
-@media (max-width: 1100px) and (min-width: 801px) {
+@media (max-width: 1100px) and (min-width: 768px) {
   .management-layout .management-content { padding: 12px 14px !important; }
 }
-@media (max-width: 800px) {
+@media (max-width: 767px) {
   .management-layout .management-content { padding: 12px 10px 20px !important; }
   .management-layout .management-content :is(.personnel-header, .master-heading, .pending-page-title, .proposal-page-head) {
     align-items: stretch;
