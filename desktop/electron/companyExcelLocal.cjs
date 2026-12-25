@@ -1161,7 +1161,6 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
-    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiDailySnapshot(workbook); guardMaiMonthlySnapshot(workbook, reports); guardMaiLinkedSummary(workbook); guardMaiMixedBasis(workbook, reports); labelMaiLegacySummary(workbook); }
     const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
       const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
@@ -1215,6 +1214,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         writeRow(sheet, block.startRow + index, report, layout, deductionTypes, defectTypes, index + 1);
       });
     }
+    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiDailySnapshot(workbook); guardMaiMonthlySnapshot(workbook, reports); guardMaiLinkedSummary(workbook); guardMaiMixedBasis(workbook, reports); labelMaiLegacySummary(workbook); }
   }
 
   const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
