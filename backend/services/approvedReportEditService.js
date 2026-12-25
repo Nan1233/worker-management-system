@@ -322,6 +322,15 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
         }
       }
     }
+    const preserveGcMachine = Number(before.process_id) === 1 && isMachineReport;
+    if (preserveGcMachine) {
+      for (const key of ['machine_no','product_name','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng']) {
+        if (Object.hasOwn(inputPatch, key) && ['shift','work_date','operation_type','operation_mode'].includes(key) && authorityValue(key, inputPatch[key]) !== authorityValue(key, before[key])) {
+          throw httpError(422, 'GC_MACHINE_SCOPE_READ_ONLY', 'GC: không thay đổi phạm vi báo cáo máy qua chỉnh sửa tổng hợp');
+        }
+        validation.normalized[key] = before[key];
+      }
+    }
     const allowed = ['machine_no','product_name','note','shift','work_date','operation_type','operation_mode','total_time','actual_time','deduction_time','standard_output','standard_version_id','machine_standard_id','actual_output','tt_ok','tt_ng'];
     await createApprovedReportVersion({ reportId: Number(reportId), reason: changeReason, userId }, connection);
     const values = allowed.map((key) => validation.normalized[key]);
@@ -383,7 +392,7 @@ async function updateApprovedReport({ reportId, patch, reason, userId, actor, re
     );
 
     // These guarded reports allow no child-detail mutation; preserve the saved rows.
-    if (!isXlbvReport && !isCvkReport) {
+    if (!isXlbvReport && !isCvkReport && !preserveGcMachine) {
       await connection.query('DELETE FROM production_report_defects WHERE report_id=?', [Number(reportId)]);
       for (const item of validation.normalized.defects) {
         await connection.query('INSERT INTO production_report_defects(report_id,defect_type_id,quantity) VALUES(?,?,?)', [Number(reportId), item.defect_type_id, item.quantity]);
