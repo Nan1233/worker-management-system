@@ -160,3 +160,7 @@
 
 /* Approved list: five verified numeric columns (hours, OK, NG, productivity, PP). */
 .approved-review-screen .pending-reference-table :is(th,td):nth-last-child(-n+5):not([colspan]){text-align:right!important;font-variant-numeric:tabular-nums}
+
+/* Single-row approved header, within its own bounded scroll region. */
+.approved-review-screen .pending-table-wrap:not(.pending-table-empty){max-height:60vh;overflow:auto}
+.approved-review-screen .pending-table-wrap:not(.pending-table-empty) .pending-reference-table thead th{position:sticky;top:0;z-index:2}
