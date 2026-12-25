@@ -42,15 +42,16 @@ test('unconfigured KQD_TEST remains a normal physical defect', () => {
   assert.equal(result.physicalCountedOutput, 1000);
 });
 
-test('only GC 5/6/7/11 require shared event accounting', () => {
-  for (const code of ['5', 'M6', 'MAY-7', 'Máy 11']) assert.equal(isSharedEventManaged('GC', code), true, code);
+test('GC shared event accounting follows machine configuration', () => {
+  for (const code of ['5', 'M6', 'MAY-7', 'Máy 11']) assert.equal(isSharedEventManaged('GC', code, {max_workers_per_machine:2}), true, code);
   assert.equal(isSharedEventManaged('GC', '8'), false);
-  assert.equal(isSharedEventManaged('MAI', '5'), false);
+  assert.equal(isSharedEventManaged('MAI', '5', {max_workers_per_machine:2}), false);
 });
 
 test('approval hard-block accepts only matching approved event', async () => {
   const good = callbackExecutor((sql) => {
     if (/SELECT process_code FROM processes/.test(sql)) return [{ process_code: 'GC' }];
+    if (/FROM machines/.test(sql)) return [{max_workers_per_machine:2}];
     if (/FROM machine_production_events/.test(sql)) return [{ id: 123, process_id: 1, machine_id: 5, machine_code: '5', product_code: 'PX', work_date: '2026-08-12', shift: 'A', status: 'approved' }];
     return [];
   });
@@ -59,69 +60,70 @@ test('approval hard-block accepts only matching approved event', async () => {
     line: { machine_event_id: 123, machine_id: 5, machine_code: '5', product_code: 'PX' },
   }));
 
-  const noEvent = callbackExecutor((sql) => /SELECT process_code FROM processes/.test(sql) ? [{ process_code: 'GC' }] : []);
+  const noEvent = callbackExecutor((sql) => /SELECT process_code FROM processes/.test(sql) ? [{ process_code: 'GC' }] : /FROM machines/.test(sql) ? [{max_workers_per_machine:2}] : []);
   await assert.rejects(() => assertApprovedEventForTempLine(noEvent, {
     report: { process_id: 1, work_date: '2026-08-12', shift: 'A' },
     line: { machine_event_id: null, machine_id: 5, machine_code: '5', product_code: 'PX' },
   }), (error) => error.code === 'MACHINE_EVENT_REQUIRED');
 });
 
-test('GC transactional capacity rejects a second worker on the same machine/date/shift', async () => {
+test('GC transactional capacity rejects excess participation on a single-capacity machine', async () => {
   const executor = callbackExecutor(sql => {
-    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5' }];
+    if (/FROM machines/.test(sql)) return [{machine_code:'5',max_workers_per_machine:1}];
+    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5', machine_time_hours:8 }];
     return [];
   });
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,false);
-  assert.match(result.errors.machine_lines,/Máy 5 đã được công nhân khác đăng ký/);
+  assert.match(result.errors.machine_lines,/vượt tổng thời lượng tham gia cho phép trên máy 5/);
 });
 
 test('GC transactional capacity allows same worker and scopes conflicts to date/shift', async () => {
   const calls = [];
-  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return []; });
+  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return /FROM machines/.test(sql) ? [{machine_code:'5',max_workers_per_machine:1}] : []; });
   const sameWorker = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:7, workDate:'2026-08-12', shift:'A'
   });
   const nextShift = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:42, workDate:'2026-08-12', shift:'B'
   });
   assert.equal(sameWorker.valid,true);
   assert.equal(nextShift.valid,true);
-  assert.equal(calls.length,2);
-  assert.match(calls[0].sql,/production_reports_temp/);
-  assert.match(calls[0].sql,/production_reports/);
-  assert.deepEqual(calls[0].params.slice(0,3),[1,'2026-08-12','A']);
-  assert.deepEqual(calls[1].params.slice(0,3),[1,'2026-08-12','B']);
+  assert.equal(calls.length,6);
+  assert.match(calls[1].sql,/production_reports_temp/);
+  assert.match(calls[2].sql,/production_reports/);
+  assert.deepEqual(calls[1].params.slice(0,3),[1,'2026-08-12','A']);
+  assert.deepEqual(calls[4].params.slice(0,3),[1,'2026-08-12','B']);
 });
 
 test('GC capacity is not applied to other processes', async () => {
   const executor = callbackExecutor(() => [{ worker_id: 7, machine_code: '5' }]);
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'MAI', processId:2,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,true);
 });
 
 test('GC still allows one worker to operate up to four distinct machines', async () => {
-  const executor = callbackExecutor(() => []);
+  const executor = callbackExecutor(sql => /FROM machines/.test(sql) ? ['5','6','7','11'].map(machine_code=>({machine_code,max_workers_per_machine:1})) : []);
   const four = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   const five = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(four.valid,true);
