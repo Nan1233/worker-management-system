@@ -203,6 +203,19 @@ async function attachMachineLineDefects(reports) {
   }
 }
 
+function guardMaiLinkedSummary(workbook) {
+  const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
+  if (!sheet) return;
+  sheet.eachRow({ includeEmpty: false }, row => row.eachCell({ includeEmpty: false }, cell => {
+    const formula = cell.formula;
+    if (!formula) return;
+    const match = /^\+?SUMIF\(('TT Mài'!\$AF\$\d+:\$AF\$\d+),([^,]+),('TT Mài'!\$(?:J|AG|AH)\$\d+:\$(?:J|AG|AH)\$\d+)\)$/i.exec(formula);
+    if (!match) return;
+    const [, keys, key, values] = match;
+    cell.value = { formula: 'IF(COUNTIFS('+keys+','+key+','+values+',"" )>0,"",'+formula.replace(/^\+/,'')+')', result: '' };
+  }));
+}
+
 function guardMaiSummaryFormulas(sheet) {
   sheet.eachRow({ includeEmpty: false }, (row, index) => {
     if (index >= 343) return;
@@ -504,6 +517,7 @@ async function buildMaiDoCompanyWorkbook(value) {
   await attachMachineLineDefects([...maiReports, ...doReports]);
   fillMaiSheet(maiSheet, maiReports, yearMonth);
   guardMaiSummaryFormulas(maiSheet);
+  guardMaiLinkedSummary(workbook);
   // Worker targets are report-level snapshots, not machine/product allocations.
   const workerSheet = workbook.addWorksheet('KH công nhân Mài');
   workerSheet.addRow(['Ngày', 'Mã công nhân', 'Ca', 'ID báo cáo', 'Giờ thực tế', 'Định mức giờ', 'Tỷ lệ đào tạo', 'KH công nhân', 'TT', 'TT/KH']);

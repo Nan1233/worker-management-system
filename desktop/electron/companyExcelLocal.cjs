@@ -811,6 +811,19 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
   setFormula(row, fixed.ngRate, `IFERROR(AH${rowNumber}/AC${rowNumber},0)`, metrics.ngRate, '0.00%');
 }
 
+function guardMaiLinkedSummary(workbook) {
+  const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
+  if (!sheet) return;
+  sheet.eachRow({ includeEmpty: false }, row => row.eachCell({ includeEmpty: false }, cell => {
+    const formula = cell.formula;
+    if (!formula) return;
+    const match = /^\+?SUMIF\(('TT Mài'!\$AF\$\d+:\$AF\$\d+),([^,]+),('TT Mài'!\$(?:J|AG|AH)\$\d+:\$(?:J|AG|AH)\$\d+)\)$/i.exec(formula);
+    if (!match) return;
+    const [, keys, key, values] = match;
+    cell.value = { formula: 'IF(COUNTIFS('+keys+','+key+','+values+',"" )>0,"",'+formula.replace(/^\+/,'')+')', result: '' };
+  }));
+}
+
 function guardMaiSummaryFormulas(sheet) {
   sheet.eachRow({ includeEmpty: false }, (row, index) => {
     if (index >= 343) return;
@@ -1052,7 +1065,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
-    if (sheetConfig.layout === 'MAI') guardMaiSummaryFormulas(sheet);
+    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiLinkedSummary(workbook); }
     const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
       const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
