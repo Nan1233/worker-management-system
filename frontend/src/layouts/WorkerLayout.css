@@ -2,10 +2,10 @@
 .worker-layout{--worker-accent:var(--ktc-primary);--worker-line:#e3e8f0;min-height:100dvh;background:#f7f8fb;color:#172033}
 .worker-sidebar{position:fixed;inset:0 auto 0 0;z-index:50;display:flex;flex-direction:column;width:220px;padding:16px 12px;background:var(--ktc-surface);border-right:1px solid var(--worker-line)}
 .worker-brand{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;background:transparent;color:#172033;text-align:left;cursor:pointer}
-.worker-brand-logo{width:112px;height:38px;flex:0 0 112px;object-fit:contain}
+.worker-brand-logo{width:82px;height:38px;flex:0 0 82px;object-fit:contain}
 .worker-brand>span,.worker-header-user-copy{min-width:0}
 .worker-brand strong,.worker-brand small,.worker-header-user-copy strong,.worker-header-user-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.worker-brand strong{font-size:11px;font-weight:800}
+.worker-brand strong{font-size:11px;font-weight:800;white-space:normal;overflow-wrap:anywhere}
 .worker-brand small{margin-top:3px;color:#7b889a;font-size:10px}
 .worker-nav{display:grid;gap:5px;margin-top:22px}
 .worker-nav button,.worker-logout{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:#657188;text-align:left;cursor:pointer}
