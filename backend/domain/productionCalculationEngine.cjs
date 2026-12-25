@@ -107,7 +107,9 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const code = String(report.process_code ?? '').trim().toUpperCase();
   const inspection = ['K1','K2'].includes(code) || (!code && [4,5].includes(Number(report.process_id)));
   const machinePerformance = report.machinePerformance || report.machine_performance || null;
-  const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0;
+  const isMai = code === 'MAI' || (!code && Number(report.process_id) === 2);
+  const missingMaiRun = isMai && machinePerformance?.runHoursStatus === 'MISSING_RUN_HOURS';
+  const hasMachinePerformance = Number(machinePerformance?.machine_count || 0) > 0 || missingMaiRun;
   const maiDo = ['MAI','DO'].includes(code) || (!code && [2,3,60001].includes(Number(report.process_id)));
   const maiDoWithoutMachine = !hasMachinePerformance && maiDo;
   const resolved = resolveSettings(hourlyCode ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : (inspection || maiDoWithoutMachine) ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:1, output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
@@ -162,6 +164,15 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     ? calculateMaiDoTarget({ hours: actualTime, hourlyStandard: standard, factor: resolved.apply_training_percent ? factor : 1, output: enteredOutput })
     : { plannedOutput: ratePlannedOutput, achievement: rateAchievement };
 
+  // The saved machine capacity is a separate physical metric. It must not
+  // replace the worker's plan, which applies the historical training snapshot.
+  const machinePlannedOutput = hasMachinePerformance
+    ? (machinePerformance.maximum_output == null || String(machinePerformance.maximum_output).trim() === ''
+      ? null : asNumber(machinePerformance.maximum_output))
+    : null;
+  const machineAchievement = machinePlannedOutput > 0 && adjustedOutput !== null
+    ? adjustedOutput / machinePlannedOutput : null;
+
   const ngRate = calculateProductionNgRate({
     formula: resolved.ng_rate_formula,
     enteredOutput,
@@ -183,8 +194,11 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     adjustedOutput,
     standard,
     plannedOutput,
+    machinePlannedOutput,
+    machineAchievement,
     outputPerHour,
     achievement,
+    runHoursStatus: machinePerformance?.runHoursStatus ?? null,
     physicalOutput,
     physicalCapacity,
     ngRate,
