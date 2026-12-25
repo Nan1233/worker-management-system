@@ -11,14 +11,14 @@
 // Used by the read endpoint (/api/production-temp/daily-hours) and by every write guard
 // (submission pre-check, locked create, temp edit) so the form and the guard can never disagree.
 
-const excludedGcGroup = " AND NOT (p.process_code='GC' AND COALESCE(UPPER(pr.operation_mode),'')='MACHINE' AND (BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id')) <=> ?))";
+const excludedGcGroup = " AND NOT (p.process_code='GC' AND COALESCE(UPPER(pr.operation_mode),'')='MACHINE' AND (HEX(JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))) <=> HEX(?)))";
 const buildDailyCountedHoursSql = ({ excludeTempReport = false, excludeGcGroup = false } = {}) => `SELECT COALESCE(SUM(group_hours),0) AS counted_hours, COUNT(*)-COUNT(group_hours) AS unknown_groups FROM (
             SELECT group_key, MAX(counted_hours) AS group_hours FROM (
                 SELECT CASE WHEN p.process_code='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND JSON_TYPE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))='STRING' AND JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id'))<>''
                     THEN BINARY CONCAT('GC_GROUP:', pr.process_id, ':', JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id')))
                     ELSE CONCAT('APPROVED:', pr.id) END AS group_key,
                     CASE WHEN p.process_code='GC' AND UPPER(pr.operation_mode)='MACHINE'
-                        THEN (SELECT CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END FROM gc_worker_report_groups g WHERE g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.shift=pr.shift AND g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id')))
+                        THEN (SELECT CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END FROM gc_worker_report_groups g WHERE g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.shift=pr.shift AND HEX(g.gc_group_request_id)=HEX(JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))))
                         ELSE pr.actual_time END AS counted_hours
                 FROM production_reports pr JOIN processes p ON p.id=pr.process_id
                 WHERE pr.worker_id=? AND pr.work_date=? AND pr.status = 'approved'${excludeGcGroup ? excludedGcGroup : ""}
@@ -27,7 +27,7 @@ const buildDailyCountedHoursSql = ({ excludeTempReport = false, excludeGcGroup =
                     THEN BINARY CONCAT('GC_GROUP:', pr.process_id, ':', JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data, '$.gc_group_request_id')))
                     ELSE CONCAT('TEMP:', pr.id) END AS group_key,
                     CASE WHEN p.process_code='GC' AND UPPER(pr.operation_mode)='MACHINE'
-                        THEN (SELECT CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END FROM gc_worker_report_groups g WHERE g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.shift=pr.shift AND g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id')))
+                        THEN (SELECT CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END FROM gc_worker_report_groups g WHERE g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.shift=pr.shift AND HEX(g.gc_group_request_id)=HEX(JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))))
                         ELSE pr.actual_time END AS counted_hours
                 FROM production_reports_temp pr JOIN processes p ON p.id=pr.process_id
                 WHERE pr.worker_id=? AND pr.work_date=?${excludeTempReport ? " AND pr.id <> ?" : ""} AND pr.status IN ('pending','need_fix')${excludeGcGroup ? excludedGcGroup : ""}
