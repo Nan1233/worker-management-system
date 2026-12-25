@@ -1102,7 +1102,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
       workerSummary.views = [{ state: 'frozen', ySplit: 1 }];
       const machineSheet = workbook.addWorksheet('KH máy Mài');
       machineSheet.addRow(['Ngày', 'Máy', 'Mã sản phẩm', 'ID báo cáo', 'ID dòng máy', 'Giờ chạy máy', 'KH máy', 'TT', 'TT/KH', 'Trạng thái giờ chạy']);
-      const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+      const nullable = value => { const number = asNumber(value); return number !== null && number >= 0 ? number : null; };
       for (const report of maiReports) {
         if (normalizeCode(report.operation_mode) !== 'MACHINE') continue;
         const lines = getMachineLines(report).slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || num(a.id) - num(b.id));
@@ -1166,7 +1166,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     const reportsByDay = new Map();
     const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
-      const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+      const nullable = value => { const number = asNumber(value); return number !== null && number >= 0 ? number : null; };
       const lines = getMachineLines(report).slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || num(a.id) - num(b.id));
       const parseDetail = value => {
         if (Array.isArray(value)) return value;
