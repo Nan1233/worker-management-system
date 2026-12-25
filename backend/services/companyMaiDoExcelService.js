@@ -238,6 +238,27 @@ function guardMaiMixedBasis(workbook, reports) {
   }
 }
 
+function guardMaiDailySnapshot(workbook) {
+  const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
+  if (!sheet) return;
+  sheet.eachRow({ includeEmpty: false }, (row, index) => {
+    if (index < 5) return;
+    for (let col = 10; col <= row.cellCount; col += 5) {
+      const hours = row.getCell(col);
+      const match = /^\+?SUMIF\(([^,]+),([^,]+),('TT Mài'!\$J\$\d+:\$J\$\d+)\)$/i.exec(hours.formula || '');
+      if (!match) continue;
+      const [, keys, key, values] = match;
+      const plans = values.replace(/\$J\$/g, '$AG$');
+      const plan = row.getCell(col + 1);
+      plan.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+plans+',"")>0),"",SUMIF('+keys+','+key+','+plans+'))', result: '' };
+      for (const [cell, denominator] of [[row.getCell(col - 1), hours], [row.getCell(col + 3), plan]]) {
+        const numerator = row.getCell(col + 2).address;
+        cell.value = { formula: 'IF(AND(ISNUMBER('+numerator+'),ISNUMBER('+denominator.address+'),'+denominator.address+'>0),'+numerator+'/'+denominator.address+',"")', result: '' };
+      }
+    }
+  });
+}
+
 function guardMaiLinkedSummary(workbook) {
   const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
   if (!sheet) return;
@@ -552,6 +573,7 @@ async function buildMaiDoCompanyWorkbook(value) {
   await attachMachineLineDefects([...maiReports, ...doReports]);
   fillMaiSheet(maiSheet, maiReports, yearMonth);
   guardMaiSummaryFormulas(maiSheet);
+  guardMaiDailySnapshot(workbook);
   guardMaiLinkedSummary(workbook);
   guardMaiMixedBasis(workbook, maiReports);
   labelMaiLegacySummary(workbook);
