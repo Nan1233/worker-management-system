@@ -456,6 +456,23 @@ async function buildMaiDoCompanyWorkbook(value) {
 
   await attachMachineLineDefects([...maiReports, ...doReports]);
   fillMaiSheet(maiSheet, maiReports, yearMonth);
+  // Worker targets are report-level snapshots, not machine/product allocations.
+  const workerSheet = workbook.addWorksheet('KH công nhân Mài');
+  workerSheet.addRow(['Ngày', 'Mã công nhân', 'Ca', 'ID báo cáo', 'Giờ thực tế', 'Định mức giờ', 'Tỷ lệ đào tạo', 'KH công nhân', 'TT', 'TT/KH']);
+  for (const report of maiReports) {
+    const hours = asNumber(report.actual_time);
+    const rate = asNumber(report.standard_output);
+    const training = asNumber(report.training_percent_snapshot);
+    const factor = training !== null && training >= 0 && training <= 100 ? training / 100 : null;
+    const output = asNumber(report.actual_output);
+    const target = calculateMaiDoTarget({ hours, hourlyStandard: rate, factor, output });
+    const row = workerSheet.addRow([normalizeDateKey(report.work_date), report.worker_code, report.shift, report.id,
+      hours, rate, factor, target.plannedOutput, output,
+      target.plannedOutput > 0 && output !== null ? output / target.plannedOutput : null]);
+    row.getCell(7).numFmt = '0%';
+    row.getCell(10).numFmt = '0.00%';
+  }
+  workerSheet.views = [{ state: 'frozen', ySplit: 1 }];
   fillDoSheet(doSheet, doReports, yearMonth);
 
   workbook.calcProperties.fullCalcOnLoad = true;
