@@ -499,7 +499,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       expectedOutput:asNumeric(snapshot.standard) !== null
         && asNumeric(snapshot.actualTime) !== null
         ? asNumeric(snapshot.standard) * asNumeric(snapshot.actualTime) : null};
-    if (maiDo && asNumeric(values.actualTime) === 0 &&
+    if (code === "DO" && asNumeric(values.actualTime) === 0 &&
         (String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' || Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0)) {
       const gross = asNumeric(report.total_time);
       const deduction = asNumeric(report.deduction_time);
