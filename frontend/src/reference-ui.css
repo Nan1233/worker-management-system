@@ -24,8 +24,10 @@
   --ktc-border-strong: #cbd7e5;
   --ktc-divider: #e8eef5;
   --ktc-primary: #1769d2;
-  --ktc-radius-control: 10px;
-  --ktc-radius-card: 14px;
+  --ktc-radius-control: 8px;
+  --ktc-radius-card: 10px;
+  --ktc-font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --ktc-font-size: 13px;
   --ktc-spacing-1: 4px;
   --ktc-spacing-2: 8px;
   --ktc-spacing-3: 12px;
@@ -66,7 +68,7 @@
 }
 
 html, body, #root { background: var(--ktc-workspace); color: var(--ktc-text); }
-body { font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+body { font-family: var(--ktc-font-family); font-size: var(--ktc-font-size); }
 
 /* Shared page geometry */
 .manager-page, .admin-page, .production-page, .ktc-page, .select-process-page, .worker-form-page,
