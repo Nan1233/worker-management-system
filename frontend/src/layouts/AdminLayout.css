@@ -30,3 +30,14 @@ button.admin-security-status:focus-visible{outline:2px solid #1769d2;outline-off
  .admin-mobile-nav button:focus-visible,.admin-sidebar button:focus-visible{outline:2px solid #1769d2;outline-offset:-2px}
 }
 @media(max-width:360px){.admin-mobile-overflow{grid-template-columns:minmax(0,1fr)}.admin-header-title span{display:none}}
+
+.admin-sidebar-toggle{display:none}
+@media(min-width:801px){
+ .admin-sidebar-toggle{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border:1px solid var(--ktc-border);border-radius:8px;background:var(--ktc-surface);color:var(--ktc-text);cursor:pointer}
+ .admin-layout[data-sidebar-collapsed="true"] .admin-sidebar{width:56px!important;padding-inline:5px!important;box-sizing:border-box}
+ .admin-layout[data-sidebar-collapsed="true"] .admin-main{margin-left:56px!important}
+ .admin-layout[data-sidebar-collapsed="true"] .admin-brand{padding-inline:0;justify-content:center}
+ .admin-layout[data-sidebar-collapsed="true"] .admin-brand-logo{width:44px;flex:0 0 44px}
+ .admin-layout[data-sidebar-collapsed="true"] :is(.admin-brand>span,.admin-sidebar-heading,.admin-menu button>span,.admin-logout>span,.admin-sidebar-footer button>span:last-child){display:none!important}
+ .admin-layout[data-sidebar-collapsed="true"] :is(.admin-menu button,.admin-logout,.admin-sidebar-footer>button){justify-content:center!important;padding-inline:0!important}
+}
