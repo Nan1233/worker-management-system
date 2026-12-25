@@ -132,7 +132,7 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
   const reports = await query(
     `SELECT
         pr.id, pr.source_temp_id, pr.worker_id, pr.process_id,
-        wg.id AS worker_group_id, wg.worker_total_hours AS worker_group_total_hours, wg.worker_deduction_hours AS worker_group_deduction_hours,
+        CONCAT(wg.worker_id, ':', HEX(wg.gc_group_request_id)) AS worker_group_id, wg.worker_total_hours AS worker_group_total_hours, wg.worker_deduction_hours AS worker_group_deduction_hours,
         pr.work_date, ${entryDateSelect},
         temp.created_at AS submitted_at,
         pr.shift, pr.operation_type,

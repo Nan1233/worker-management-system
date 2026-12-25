@@ -1194,7 +1194,7 @@ function addSummary(workbook, payload, yearMonth) {
         const actual = machine
           ? (gross !== null && deduction !== null && deduction <= gross ? Math.round((gross - deduction) * 10000) / 10000 : null)
           : validHours(report.actual_time);
-        const group = machine && Number(report.worker_group_id) > 0 ? String(report.worker_group_id) : null;
+        const group = machine && report.worker_group_id != null && String(report.worker_group_id).trim() !== '' ? String(report.worker_group_id) : null;
         const hours = [gross, actual, deduction];
         if (machine && !group) {
           sum.working = sum.actual = sum.deduction = null;
