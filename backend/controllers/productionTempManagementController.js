@@ -299,6 +299,14 @@ exports.updateTempReport = async (req, res) => {
         }
 
         const validation = validateProductionReport(payload, { enforceBackDate: false });
+        // Existing MAI machine reports retain their authoritative worker standard.
+        // Do not reject an unchanged historical missing/zero standard merely because
+        // the generic create validator requires a positive standard.
+        if (getProcessMachinePolicy(current.process_id).code === "MAI" && String(current.operation_mode || "").toUpperCase() === "MACHINE" && String(payload.operation_mode || "").toUpperCase() === "MACHINE" && (current.standard_output == null || Number(current.standard_output) === 0)) {
+            delete validation.errors.standard_output;
+            validation.normalized.standard_output = current.standard_output;
+            validation.valid = Object.keys(validation.errors).length === 0;
+        }
         if (!validation.valid) return sendValidationError(res, "Dữ liệu báo cáo không hợp lệ", validation.errors);
         const operationType = String(req.body?.operation_type || payload?.operation_type || "").trim().toUpperCase() || null;
         const operationMode = String(req.body?.operation_mode || req.body?.execution_method || payload?.operation_mode || "").trim().toUpperCase() || null;
