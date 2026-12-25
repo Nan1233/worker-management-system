@@ -42,9 +42,9 @@ export default function ManagementProfile() {
   return (
     <section className="ktc-page">
       <header className="mb-3 sm:mb-4">
-        <div className="text-[length:calc(var(--ktc-font-size,13px)-2px)] font-medium uppercase tracking-[0.08em] text-muted-foreground sm:text-xs">Tài khoản</div>
-        <h1 className="my-1 text-[length:calc(var(--ktc-font-size,13px)+7px)] font-semibold leading-tight text-foreground sm:text-[length:calc(var(--ktc-font-size,13px)+9px)]">Hồ sơ cá nhân</h1>
-        <p className="max-w-[34rem] text-[length:calc(var(--ktc-font-size,13px)-2px)] leading-[1.4] text-muted-foreground sm:text-[length:calc(var(--ktc-font-size,13px)+0px)]">Thông tin tài khoản và vai trò đang được sử dụng trong hệ thống KTC.</p>
+        <div className="text-[length:calc(var(--ktc-font-size,13px)_-_2px)] font-medium uppercase tracking-[0.08em] text-muted-foreground sm:text-xs">Tài khoản</div>
+        <h1 className="my-1 text-[length:calc(var(--ktc-font-size,13px)_+_7px)] font-semibold leading-tight text-foreground sm:text-[length:calc(var(--ktc-font-size,13px)_+_9px)]">Hồ sơ cá nhân</h1>
+        <p className="max-w-[34rem] text-[length:calc(var(--ktc-font-size,13px)_-_2px)] leading-[1.4] text-muted-foreground sm:text-[length:calc(var(--ktc-font-size,13px)_+_0px)]">Thông tin tài khoản và vai trò đang được sử dụng trong hệ thống KTC.</p>
       </header>
 
       <div className="overflow-hidden rounded-lg border border-border/70 bg-card shadow-sm">
@@ -53,8 +53,8 @@ export default function ManagementProfile() {
             <span className="text-sm font-bold sm:text-base">{initial}</span>
           </div>
           <div className="min-w-0">
-            <h2 className="truncate text-[length:calc(var(--ktc-font-size,13px)+1px)] font-semibold leading-tight sm:text-base">{displayName}</h2>
-            <p className="mt-0.5 text-[length:calc(var(--ktc-font-size,13px)-2px)] text-muted-foreground">{roleLabel}</p>
+            <h2 className="truncate text-[length:calc(var(--ktc-font-size,13px)_+_1px)] font-semibold leading-tight sm:text-base">{displayName}</h2>
+            <p className="mt-0.5 text-[length:calc(var(--ktc-font-size,13px)_-_2px)] text-muted-foreground">{roleLabel}</p>
           </div>
         </div>
 
@@ -66,8 +66,8 @@ export default function ManagementProfile() {
                   <Icon className="size-[13px]" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <dt className="text-[length:calc(var(--ktc-font-size,13px)-2px)] font-medium leading-tight text-muted-foreground sm:text-[length:calc(var(--ktc-font-size,13px)-2px)]">{label}</dt>
-                  <dd className="mt-1 break-words text-[length:calc(var(--ktc-font-size,13px)-2px)] font-semibold leading-tight text-foreground sm:text-xs">{value}</dd>
+                  <dt className="text-[length:calc(var(--ktc-font-size,13px)_-_2px)] font-medium leading-tight text-muted-foreground sm:text-[length:calc(var(--ktc-font-size,13px)_-_2px)]">{label}</dt>
+                  <dd className="mt-1 break-words text-[length:calc(var(--ktc-font-size,13px)_-_2px)] font-semibold leading-tight text-foreground sm:text-xs">{value}</dd>
                 </div>
               </div>
             </div>
@@ -81,7 +81,7 @@ export default function ManagementProfile() {
         type="button"
         onClick={() => void handleLogout()}
         disabled={loggingOut}
-        className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 text-[length:calc(var(--ktc-font-size,13px)-2px)] font-semibold text-red-600 shadow-sm transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 sm:mt-4 sm:h-10"
+        className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 text-[length:calc(var(--ktc-font-size,13px)_-_2px)] font-semibold text-red-600 shadow-sm transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 sm:mt-4 sm:h-10"
       >
         <LogOut className="size-3.5" />
         <span>{loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}</span>
