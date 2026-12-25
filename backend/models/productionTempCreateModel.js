@@ -394,14 +394,21 @@ module.exports = {
             const line = machineLines[index] || {};
             const requestedEventId = line.machine_event_id || null;
             const normalizedRequestedEventId = Number(requestedEventId) || null;
-            const preservedEventId = normalizedRequestedEventId || (
-                options.preserveEventLinks
-                    ? Number((oldLines || []).find((old) =>
-                        String(old.machine_code || '').trim().toUpperCase() === String(line.machine_code || '').trim().toUpperCase()
-                        && String(old.product_code || '').trim() === String(line.product_code || '').trim()
-                      )?.machine_event_id || 0) || null
-                    : null
-            );
+            const sameIdentity = (old) =>
+                String(old.machine_code || '').trim().toUpperCase() === String(line.machine_code || '').trim().toUpperCase()
+                && String(old.product_code || '').trim() === String(line.product_code || '').trim();
+            const gcHistory = Number(options.processId) === 1 && options.preserveEventLinks
+                ? oldLines.filter(sameIdentity) : [];
+            const gcIncomingCount = Number(options.processId) === 1
+                ? machineLines.filter(sameIdentity).length : 0;
+            const gcMatched = gcHistory.length === 1 && gcIncomingCount === 1 ? gcHistory[0] : null;
+            const preservedEventId = Number(options.processId) === 1 && options.preserveEventLinks
+                ? (Number(gcMatched?.machine_event_id) || null)
+                : normalizedRequestedEventId || (
+                    options.preserveEventLinks
+                        ? Number((oldLines || []).find(sameIdentity)?.machine_event_id || 0) || null
+                        : null
+                );
             lineRows.push([
                 tempReportId,
                 preservedEventId,
