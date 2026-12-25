@@ -9,7 +9,7 @@ test('canonical schema contract parses the full production source', () => {
 
   assert.equal(schema.version, 26);
   assert.equal(CONTRACT_VERSION, 26);
-  assert.equal(Object.keys(schema.tables).length, 50);
+  assert.equal(Object.keys(schema.tables).length, 51);
 
   for (const table of [
     'users',
@@ -21,6 +21,7 @@ test('canonical schema contract parses the full production source', () => {
     'master_personnel_source',
     'worker_code_aliases',
     'master_product_source',
+    'gc_worker_report_groups',
   ]) {
     assert.ok(schema.tables[table], `missing canonical table ${table}`);
   }
