@@ -79,7 +79,7 @@ test('FE enforces maximum machine lines', () => {
 test('backend validator independently enforces the same numeric invariants', () => {
   const backend = fs.readFileSync(path.join(__dirname, '../../backend/services/machineLineValidationService.js'), 'utf8');
   assert.match(backend, /!Number\.isInteger\(okQuantity\) \|\| okQuantity < 0/);
-  assert.match(backend, /!Number\.isFinite\(machineTimeHours\) \|\| machineTimeHours > 12/);
+  assert.match(backend, /!Number\.isFinite\(machineTimeHours\) \|\| \(!preserveRun && machineTimeHours > 12\)/);
   assert.match(backend, /ngQuantity !== calculatedNgQuantity/);
   assert.match(backend, /machineLines\.length > maxMachines/);
 });
