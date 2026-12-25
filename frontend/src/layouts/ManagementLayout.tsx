@@ -1,3 +1,4 @@
+import DisplayPreferences, { useDisplaySidebar } from "../components/system/DisplayPreferences";
 import { useEffect, useState } from "react";
 import { Bell, Boxes, ClipboardCheck, Cog, Download, FileWarning, LayoutDashboard, MoreHorizontal, ShieldCheck, Timer, UserRound, Users, BarChart3, LogOut, CalendarDays, ChevronDown, Layers3, Menu } from "lucide-react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -42,7 +43,7 @@ export default function ManagementLayout({role}:{role:ManagementRole}){
  const navigate=useNavigate(),location=useLocation(); const {can}=usePermissions();
  const {unreadCount}=useNotificationBadge(can("NOTIFICATION_VIEW")); const base=`/${role}`,user=getStoredUser();
  const [mobileMoreOpen,setMobileMoreOpen]=useState(false);
- const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
+ const [sidebarCollapsed,setSidebarCollapsed]=useDisplaySidebar();
  const visible=items.filter(item=>item.roles.includes(role)&&can(item.permission));
  const mobileHome=visible.find(item=>item.path==="");
  const mobilePending=visible.find(item=>item.path==="reports");
@@ -77,7 +78,7 @@ export default function ManagementLayout({role}:{role:ManagementRole}){
    <header className="management-header">
     <button type="button" className="management-sidebar-toggle" aria-label={sidebarCollapsed?"Mở rộng sidebar":"Thu gọn sidebar"} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><Menu size={18}/></button>
     <div className="management-header-context"><strong>KTC Production Management</strong><span>{roleLabel[role]}</span></div>
-    <div className="management-header-actions">
+    <div className="management-header-actions"><DisplayPreferences />
      <div className="management-date"><CalendarDays size={17}/><span>{today}</span></div>
      {can("NOTIFICATION_VIEW")&&<button className={`management-notification ${notificationsActive?"active":""}`} type="button" aria-label="Thông báo" onClick={()=>navigate(`${base}/notifications`)}><Bell size={20}/>{unreadCount>0&&<b>{unreadCount>9?"9+":unreadCount}</b>}</button>}
      <button className="management-user" type="button" aria-label="Mở trang cá nhân" onClick={()=>navigate(`${base}/profile`)}><span className="management-user-avatar">{avatarText}</span><span className="management-user-copy"><strong>{displayName}</strong><small>{roleLabel[role]}</small></span><ChevronDown size={16}/></button>
