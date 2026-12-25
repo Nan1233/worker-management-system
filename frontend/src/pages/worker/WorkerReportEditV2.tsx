@@ -1,3 +1,4 @@
+import { resolveProductStandard } from "../../services/masterDataService";
 import { getStoredReportDeductions, mergeEditNgOptions, mergeEditDeductionOptions, mergeEditMachineOptions, mergeEditProductOptions } from "./workerReportEditOptions";
 import MachineOutputSummary from "./components/MachineOutputSummary";
 import type { ReactNode } from "react";
@@ -233,6 +234,32 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       if (line.productCode.trim()) void refreshMachineLineStandard(index, line.machineCode, line.productCode);
     });
   }, [loading, loadingMasterData, form.workDate, machineLines, refreshMachineLineStandard, readOnly, managerRoute, source, operationMode]);
+
+  // Manual GC uses the product-only resolver; unchanged identity keeps the stored rate.
+  useEffect(() => {
+    if (loading || loadingMasterData || !report || readOnly || isCvkMode || capabilities.processCode !== "GC" || operationMode !== "MANUAL") return;
+    const product = form.productName.trim();
+    const date = form.workDate;
+    if (!product || !date) return;
+    const oldType = s(report.operation_type || report.operation).trim().toUpperCase();
+    const oldLong = ["LONG", "NEST", "NESTING", "LỒNG", "LÔNG"].includes(oldType);
+    const unchanged = s(report.operation_mode).toUpperCase() === "MANUAL"
+      && product === s(report.product_name).trim()
+      && date === s(report.work_date).slice(0, 10)
+      && operationType === (oldLong ? "LONG" : "CUT");
+    if (unchanged) {
+      setForm(current => ({ ...current, standardOutput: s(report.standard_output) }));
+      return;
+    }
+    let active = true;
+    setForm(current => ({ ...current, standardOutput: "" }));
+    void resolveProductStandard(processId, "", product, date).then(resolved => {
+      if (active) setForm(current => ({ ...current, standardOutput: s(resolved.resolved_output_per_hour) }));
+    }).catch(() => {
+      if (active) setError("Không lấy được định mức sản phẩm");
+    });
+    return () => { active = false; };
+  }, [loading, loadingMasterData, report, readOnly, isCvkMode, capabilities.processCode, operationMode, operationType, processId, form.productName, form.workDate]);
 
   const updateForm = (key: string, value: string) => {
     if (key === "workDate" && value !== form.workDate) {

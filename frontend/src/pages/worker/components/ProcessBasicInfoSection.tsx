@@ -54,7 +54,7 @@ export default function ProcessBasicInfoSection({ machineHourWarnings, processCo
         });
     }, [isCutLongProcess, operationMode, machineLines, setForm]);
 
-    const setProduct = (value: string) => { const selectedProduct = productOptions.find((item) => item.product_code.trim().toLowerCase() === value.trim().toLowerCase()); setForm((prev) => ({ ...prev, productName: value, standardOutput: selectedProduct ? String(Number(selectedProduct.standard_output)) : "" })); };
+    const setProduct = (value: string) => { const selectedProduct = productOptions.find((item) => item.product_code.trim().toLowerCase() === value.trim().toLowerCase()); setForm((prev) => processCode === "GC" && prev.productName.trim() === value.trim() ? prev : ({ ...prev, productName: value, standardOutput: processCode === "GC" && operationMode === "MANUAL" ? "" : selectedProduct ? String(Number(selectedProduct.standard_output)) : "" })); };
     const handleCvkSelect = () => { setIsCvkMode(true); setForm((prev) => ({ ...prev, workType: "CVK", productName: "", standardOutput: "0", actualOutput: "0", ttOk: "0", ttNg: "0" })); setOperationType("LONG"); setOperationMode("MANUAL"); setLongExecutionMode("MANUAL"); };
     const handleOperationTypeChange = (nextType: OperationType) => { setIsCvkMode(false); setForm((prev) => ({ ...prev, workType: "", productName: "" })); setOperationType(nextType); if (nextType === "CUT") { setOperationMode("MACHINE"); setCutExecutionMode("AUTO"); setLongExecutionMode("MACHINE"); return; } setOperationMode("MANUAL"); setCutExecutionMode("AUTO"); setLongExecutionMode("MANUAL"); };
     const handleLongExecutionModeChange = (mode: LongExecutionMode) => { setLongExecutionMode(mode); setOperationMode(mode === "MANUAL" ? "MANUAL" : "MACHINE"); };

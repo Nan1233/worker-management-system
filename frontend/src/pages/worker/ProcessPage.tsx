@@ -356,7 +356,7 @@ const machineAutocompleteOptions =
         }
         void resolveProductStandard(
             processInfo.id,
-            form.machineNo.trim(),
+            processCode === "GC" && operationMode === "MANUAL" ? "" : form.machineNo.trim(),
             form.productName.trim(),
             form.workDate
         ).then((resolved) => {
@@ -369,7 +369,7 @@ const machineAutocompleteOptions =
             // Standard lookup failure keeps the manually entered standard; KQD is always ordinary NG.
         });
         return () => { active = false; };
-    }, [processInfo.id, form.machineNo, form.productName, form.workDate]);
+    }, [processInfo.id, processCode, operationMode, form.machineNo, form.productName, form.workDate]);
 
     // KQD is an ordinary NG defect: actual output is always TT OK + every NG.
     const calculateActualOutput = (values: FormState): number =>
