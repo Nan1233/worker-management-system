@@ -155,7 +155,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     factor,
     applyTrainingPercent: resolved.apply_training_percent,
     outputPerHourFormula: resolved.output_per_hour_formula,
-    achievementFormula: resolved.achievement_formula,
+    achievementFormula: isMai ? 'OUTPUT_DIV_PLANNED_OUTPUT' : resolved.achievement_formula,
     hasMachinePerformance: inspection ? false : hasMachinePerformance,
     machinePerformance,
     asNumber
