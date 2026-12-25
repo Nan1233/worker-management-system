@@ -269,6 +269,15 @@ module.exports = {
                     : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: resolvedProcessCode === "GC" ? null : 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [], historicalWorkDate: current.work_date });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
+                // GC parent rate must be derived from the same authoritative lines
+                // that will be persisted, not the earlier unlocked controller result.
+                if (resolvedProcessCode === "GC" && normalizedMachineLines.length) {
+                    const hours = normalizedMachineLines.reduce((sum, line) => sum + Number(line.machine_time_hours || 0), 0);
+                    const maximum = normalizedMachineLines.reduce((sum, line) => sum + Number(line.maximum_output || 0), 0);
+                    data.standard_output = hours > 0 ? maximum / hours : 0;
+                    data.standard_version_id = null;
+                    data.machine_standard_id = null;
+                }
                 if (String(processRows?.[0]?.process_code || "").trim().toUpperCase() === "MAI") {
                     // Preserve saved historical KH and standard on an unchanged run.
                     const history = Array.isArray(oldSnapshot?.machine_lines) ? oldSnapshot.machine_lines : [];
