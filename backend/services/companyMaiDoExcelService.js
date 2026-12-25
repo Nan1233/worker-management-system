@@ -274,7 +274,9 @@ function guardMaiMonthlySnapshot(workbook, reports) {
     for (let col = 10; col <= row.cellCount; col += 5) {
       const formula = row.getCell(col + 1).formula || '';
       if (!formula.includes('$AG$')) continue;
-      daily.push([row.getCell(col).address, row.getCell(col + 1).address, row.getCell(col + 2).address]);
+      const presence = /COUNTIF\(([^,]+),([^,]+)\)=0/.exec(formula);
+      if (!presence) continue;
+      daily.push([row.getCell(col).address, row.getCell(col + 1).address, row.getCell(col + 2).address, 'COUNTIF('+presence[1]+','+presence[2]+')>0']);
       if (mixed) for (const c of [col - 1, col, col + 1, col + 3]) {
         const cell = row.getCell(c);
         if (cell.formula) cell.value = { formula: 'IF(TRUE,"",'+cell.formula.replace(/^\+/,'')+')', result: '' };
@@ -285,7 +287,7 @@ function guardMaiMonthlySnapshot(workbook, reports) {
       const cell = row.getCell(column);
       if (!cell.formula) continue;
       const refs = daily.map(d => d[offset]);
-      const missing = daily.map(d => 'AND(ISNUMBER('+d[2]+'),NOT(ISNUMBER('+d[offset]+')))').join(',');
+      const missing = daily.map(d => 'AND('+d[3]+',NOT(ISNUMBER('+d[offset]+')))').join(',');
       cell.value = { formula: mixed && offset < 2 ? 'IF(TRUE,"",0)' : 'IF(OR(COUNT('+refs.join(',')+')=0,'+missing+'),"",SUM('+refs.join(',')+'))', result: '' };
     }
     for (const [column, denominator] of [[4,'E'],[8,'F']]) {
