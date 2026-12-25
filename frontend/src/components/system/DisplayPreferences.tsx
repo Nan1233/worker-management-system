@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { Settings2 } from "lucide-react";
 
@@ -62,13 +63,13 @@ export default function DisplayPreferences() {
     }, []);
     return <div className="ktc-display-settings">
         <button type="button" className="ktc-display-trigger" aria-label="Tùy chỉnh giao diện" aria-expanded={open} onClick={() => setOpen(v => !v)}><Settings2 size={18}/></button>
-        {open && <section className="ktc-display-panel" aria-label="Tùy chỉnh giao diện">
+        {open && createPortal(<section className="ktc-display-panel" aria-label="Tùy chỉnh giao diện">
             <strong>Hiển thị</strong>
             <label>Cỡ chữ: {prefs.font}px<input type="range" min={12} max={18} step={1} value={prefs.font} onChange={e => setPrefs(p => ({ ...p, font: Number(e.target.value) }))}/></label>
             <label>Mật độ<select value={prefs.density} onChange={e => setPrefs(p => ({ ...p, density: e.target.value as Density }))}><option value="compact">Gọn</option><option value="normal">Tiêu chuẩn</option><option value="comfortable">Thoáng</option></select></label>
             <label>Sidebar<select value={prefs.sidebar} onChange={e => setPrefs(p => ({ ...p, sidebar: e.target.value as Sidebar }))}><option value="auto">Tự động</option><option value="full">Mở rộng</option><option value="mini">Thu gọn</option></select></label>
             <button type="button" className="ktc-ui-button" onClick={() => setPrefs({ ...defaults })}>Khôi phục mặc định</button>
             <button type="button" className="ktc-ui-button" onClick={() => setOpen(false)}>Đóng</button>
-        </section>}
+        </section>, document.body)}
     </div>;
 }
