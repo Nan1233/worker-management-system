@@ -1111,8 +1111,11 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
           const rate = nullable(line?.standard_output);
           const plan = nullable(line?.maximum_output) ?? (hours === null || rate === null ? null : hours * rate);
           const output = line ? Math.max(0, num(line.ok_quantity)) + Math.max(0, num(line.ng_quantity)) : null;
-          const row = machineSheet.addRow([dateKey(report.work_date), line?.machine_code ?? report.machine_no,
-            line?.product_code ?? report.product_code ?? report.product_name, report.id, line?.id ?? null,
+          const machine = String(line?.machine_code ?? report.machine_no ?? '').trim();
+          const product = String(line?.product_code ?? report.product_code ?? '').trim()
+            || String(line?.product_code ?? report.product_name ?? '').trim();
+          const row = machineSheet.addRow([dateKey(report.work_date), machine,
+            product, report.id, line?.id ?? null,
             hours, plan, output, plan > 0 && output !== null ? output / plan : null,
             hours === null ? 'MISSING_RUN_HOURS' : '']);
           row.getCell(9).numFmt = '0.00%';
