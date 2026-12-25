@@ -468,7 +468,7 @@ async function buildMaiDoCompanyWorkbook(value) {
     const target = calculateMaiDoTarget({ hours, hourlyStandard: rate, factor, output });
     const row = workerSheet.addRow([normalizeDateKey(report.work_date), report.worker_code, report.shift, report.id,
       hours, rate, factor, target.plannedOutput, output,
-      target.plannedOutput > 0 && output !== null ? output / target.plannedOutput : null]);
+      target.achievement]);
     row.getCell(7).numFmt = '0%';
     row.getCell(10).numFmt = '0.00%';
   }
