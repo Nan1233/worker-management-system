@@ -16,14 +16,29 @@ function read(): Preferences {
         };
     } catch { return { ...defaults }; }
 }
+function resolveSidebar(mode: Sidebar) {
+    return mode === "mini" || (mode === "auto" && window.matchMedia("(min-width: 768px) and (max-width: 1023px)").matches);
+}
+function save(prefs: Preferences) {
+    try { localStorage.setItem(key, JSON.stringify(prefs)); } catch { /* storage unavailable */ }
+    window.dispatchEvent(new CustomEvent<Preferences>("ktc-display-change", { detail: prefs }));
+}
 export function useDisplaySidebar() {
-    const [collapsed, setCollapsed] = useState(() => read().sidebar === "mini");
+    const [collapsed, setCollapsed] = useState(() => resolveSidebar(read().sidebar));
     useEffect(() => {
-        const sync = () => { const mode = read().sidebar; setCollapsed(mode === "mini"); };
+        const sync = (event: Event) => setCollapsed(resolveSidebar((event as CustomEvent<Preferences>).detail?.sidebar ?? read().sidebar));
+        const media = window.matchMedia("(min-width: 768px) and (max-width: 1023px)");
+        const resize = () => setCollapsed(resolveSidebar(read().sidebar));
         window.addEventListener("ktc-display-change", sync);
-        return () => window.removeEventListener("ktc-display-change", sync);
+        media.addEventListener("change", resize);
+        return () => { window.removeEventListener("ktc-display-change", sync); media.removeEventListener("change", resize); };
     }, []);
-    return [collapsed, setCollapsed] as const;
+    const toggle = (next: boolean | ((value: boolean) => boolean)) => {
+        const value = typeof next === "function" ? next(collapsed) : next;
+        setCollapsed(value);
+        save({ ...read(), sidebar: value ? "mini" : "full" });
+    };
+    return [collapsed, toggle] as const;
 }
 export default function DisplayPreferences() {
     const [prefs, setPrefs] = useState(read);
@@ -32,9 +47,16 @@ export default function DisplayPreferences() {
         const root = document.documentElement;
         root.style.setProperty("--ktc-font-size", prefs.font + "px");
         root.dataset.ktcDensity = prefs.density;
-        try { localStorage.setItem(key, JSON.stringify(prefs)); } catch { /* device storage unavailable */ }
-        window.dispatchEvent(new Event("ktc-display-change"));
+        save(prefs);
     }, [prefs]);
+    useEffect(() => {
+        const sync = (event: Event) => {
+            const next = (event as CustomEvent<Preferences>).detail;
+            if (next) setPrefs(p => p.font === next.font && p.density === next.density && p.sidebar === next.sidebar ? p : next);
+        };
+        window.addEventListener("ktc-display-change", sync);
+        return () => window.removeEventListener("ktc-display-change", sync);
+    }, []);
     return <div className="ktc-display-settings">
         <button type="button" className="ktc-display-trigger" aria-label="Tùy chỉnh giao diện" aria-expanded={open} onClick={() => setOpen(v => !v)}><Settings2 size={18}/></button>
         {open && <section className="ktc-display-panel" aria-label="Tùy chỉnh giao diện">
