@@ -983,6 +983,28 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         }
       }
       machineSheet.views = [{ state: 'frozen', ySplit: 1 }];
+    const machineSummary = workbook.addWorksheet('Tổng hợp KH máy Mài');
+    machineSummary.addRow(['Kỳ', 'Số dòng máy', 'Giờ chạy máy', 'KH máy', 'TT', 'TT/KH', 'Trạng thái giờ chạy']);
+    const machineGroups = new Map();
+    machineSheet.eachRow((row, index) => {
+      if (index === 1) return;
+      for (const key of [String(row.getCell(1).value), yearMonth]) {
+        const group = machineGroups.get(key) || { count: 0, hours: 0, plan: 0, output: 0 };
+        group.count++;
+        for (const [field, column] of [['hours', 6], ['plan', 7], ['output', 8]]) {
+          const value = asNumber(row.getCell(column).value);
+          group[field] = group[field] === null || value === null || value < 0 ? null : group[field] + value;
+        }
+        machineGroups.set(key, group);
+      }
+    });
+    for (const [key, group] of [...machineGroups].sort(([a], [b]) => a.localeCompare(b))) {
+      const row = machineSummary.addRow([key, group.count, group.hours, group.plan, group.output,
+        group.plan > 0 && group.output !== null ? group.output / group.plan : null,
+        group.hours === null ? 'MISSING_RUN_HOURS' : '']);
+      row.getCell(6).numFmt = '0.00%';
+    }
+    machineSummary.views = [{ state: 'frozen', ySplit: 1 }];
     }
 
     const deductionTypes = uniqueBy(
