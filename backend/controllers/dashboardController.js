@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { buildGiaCongMachineAccounting } = require("../services/giaCongMachineAccounting");
 const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require("../services/gcMonthlyScoreSummary");
 const { loadGcMonthlyMachineAccounting, gcMonthlyWorkerProjection } = require("../services/gcMonthlyAccountingData");
 const { validProcessQuantity } = require("../../shared/productionMetricPrimitives.cjs");
@@ -78,7 +79,7 @@ exports.getSummary = async (req, res, next) => {
       db.promise().query(`SELECT r.process_id,p.process_code,p.process_name,COUNT(*) AS report_count,COALESCE(SUM(r.tt_ok),0) AS ok,COALESCE(SUM(r.tt_ng),0) AS ng FROM production_reports r JOIN processes p ON p.id=r.process_id WHERE r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause} GROUP BY r.process_id,p.process_code,p.process_name ORDER BY p.process_name`,[from,to,...scope.params]),
       db.promise().query(`SELECT DATE_FORMAT(r.work_date,'%Y-%m-%d') AS work_date,COUNT(*) AS report_count,COALESCE(SUM(r.tt_ok),0) AS ok,COALESCE(SUM(r.tt_ng),0) AS ng FROM production_reports r WHERE r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause} GROUP BY r.work_date ORDER BY r.work_date`,[from,to,...scope.params]),
       db.promise().query(`SELECT COALESCE(NULLIF(TRIM(r.shift),''),'Chưa xác định') AS shift,COUNT(*) AS report_count,COALESCE(SUM(r.tt_ok),0) AS ok,COALESCE(SUM(r.tt_ng),0) AS ng FROM production_reports r WHERE r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause} GROUP BY COALESCE(NULLIF(TRIM(r.shift),''),'Chưa xác định') ORDER BY shift`,[from,to,...scope.params]),
-      db.promise().query(`SELECT TRIM(ml.product_code) AS product_code,COALESCE(SUM(ml.counted_output),0) AS quantity,CASE WHEN COUNT(CASE WHEN r.process_id=2 AND ml.maximum_output IS NULL THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(ml.maximum_output),0) END AS planned_quantity,COALESCE(SUM(ml.ok_quantity),0) AS ok,COALESCE(SUM(ml.ng_quantity),0) AS ng,COUNT(DISTINCT r.id) AS report_count FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id WHERE r.work_date BETWEEN ? AND ? ${officialReportSql("r")} AND ml.product_code IS NOT NULL AND TRIM(ml.product_code)<>'' ${scope.clause} GROUP BY TRIM(ml.product_code) ORDER BY quantity DESC,product_code ASC LIMIT 8`,[from,to,...scope.params]),
+      db.promise().query(`SELECT TRIM(ml.product_code) AS product_code,COALESCE(SUM(ml.counted_output),0) AS quantity,CASE WHEN COUNT(CASE WHEN r.process_id IN (1,2) AND ml.maximum_output IS NULL THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(ml.maximum_output),0) END AS planned_quantity,COALESCE(SUM(ml.ok_quantity),0) AS ok,COALESCE(SUM(ml.ng_quantity),0) AS ng,COUNT(DISTINCT r.id) AS report_count FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id WHERE r.work_date BETWEEN ? AND ? ${officialReportSql("r")} AND ml.product_code IS NOT NULL AND TRIM(ml.product_code)<>'' ${scope.clause} GROUP BY TRIM(ml.product_code) ORDER BY quantity DESC,product_code ASC LIMIT 8`,[from,to,...scope.params]),
       db.promise().query(`SELECT r.process_id,COALESCE(SUM(CASE WHEN (UPPER(COALESCE(r.operation_mode,''))='MACHINE' OR (COALESCE(r.actual_time,0)<=0 AND COALESCE(ml.plan_line_count,0)>0)) THEN COALESCE(ml.planned_quantity,0) WHEN COALESCE(r.standard_output,0)>0 AND COALESCE(r.actual_time,0)>0 THEN r.standard_output*r.actual_time*LEAST(100,GREATEST(0,COALESCE(r.training_percent_snapshot,100)))/100 ELSE 0 END),0) AS planned_quantity,COALESCE(SUM(CASE WHEN (UPPER(COALESCE(r.operation_mode,''))='MACHINE' OR (COALESCE(r.actual_time,0)<=0 AND COALESCE(ml.plan_line_count,0)>0)) THEN COALESCE(ml.machine_hours,0) ELSE COALESCE(r.actual_time,0) END),0)*60 AS planned_minutes,COUNT(CASE WHEN ((UPPER(COALESCE(r.operation_mode,''))='MACHINE' OR (COALESCE(r.actual_time,0)<=0 AND COALESCE(ml.plan_line_count,0)>0)) AND COALESCE(ml.plan_line_count,0)>0) OR ((UPPER(COALESCE(r.operation_mode,''))<>'MACHINE' AND NOT (COALESCE(r.actual_time,0)<=0 AND COALESCE(ml.plan_line_count,0)>0)) AND COALESCE(r.standard_output,0)>0 AND COALESCE(r.actual_time,0)>0) THEN 1 END) AS plan_count FROM production_reports r LEFT JOIN (SELECT report_id,SUM(CASE WHEN COALESCE(machine_time_hours,0)>0 THEN COALESCE(NULLIF(GREATEST(0,COALESCE(maximum_output,0)),0),NULLIF(GREATEST(0,COALESCE(standard_output,0)),0)*machine_time_hours,0) ELSE 0 END) AS planned_quantity,SUM(CASE WHEN COALESCE(machine_time_hours,0)>0 THEN machine_time_hours ELSE 0 END) AS machine_hours,COUNT(CASE WHEN COALESCE(machine_time_hours,0)>0 AND COALESCE(NULLIF(GREATEST(0,COALESCE(maximum_output,0)),0),NULLIF(GREATEST(0,COALESCE(standard_output,0)),0)*machine_time_hours,0)>0 THEN 1 END) AS plan_line_count FROM production_report_machine_lines WHERE EXISTS (SELECT 1 FROM production_reports plan_report WHERE plan_report.id=production_report_machine_lines.report_id AND plan_report.work_date BETWEEN ? AND ? ${officialReportSql("plan_report")} ${reportPlanScope.clause}) GROUP BY report_id) ml ON ml.report_id=r.id WHERE r.work_date BETWEEN ? AND ? ${officialReportSql("r")} ${scope.clause} GROUP BY r.process_id`,[from,to,...reportPlanScope.params,from,to,...scope.params])
     ]);
     // Preserve the existing report-line product_summary contract for worker
@@ -117,6 +118,34 @@ exports.getSummary = async (req, res, next) => {
       planned_quantity:nullableNumber(r.planned_quantity),
       ok:nullableNumber(r.ok),ng:nullableNumber(r.ng)
     }));
+    // Rebuild legacy hours across all scoped processes, retaining the original
+    // MAI/non-GC projection and using physical accounting only for GC.
+    const [legacyLines]=await db.promise().query(`SELECT ml.*,r.process_id AS accounting_process_id,r.operation_mode AS accounting_mode FROM production_report_machine_lines ml JOIN production_reports r ON r.id=ml.report_id WHERE r.work_date BETWEEN ? AND ? ${officialReportSql("r")} AND ml.machine_event_id IS NULL ${legacyMachineScope.clause}`,[from,to,...legacyMachineScope.params]);
+    const legacyHours=new Map();
+    const gcMachineIds=new Set();
+    for(const line of legacyLines){
+      const key=JSON.stringify([String(line.machine_id),line.machine_code]);
+      const gc=Number(line.accounting_process_id)===1;
+      if(gc)gcMachineIds.add(String(line.machine_id));
+      // Approved line snapshots are authoritative here. Do not promote
+      // worker-level report deductions into physical deductions.
+      const hours=gc
+        ?buildGiaCongMachineAccounting({operation_mode:line.accounting_mode,machineLines:[line]},new Map()).netHours
+        :nullableNumber(Number(line.accounting_process_id)===2?line.actual_time_hours:line.machine_time_hours);
+      const prior=legacyHours.has(key)?legacyHours.get(key):0;
+      legacyHours.set(key,prior===null||hours===null?null:prior+hours);
+    }
+    for(const row of machineRows){
+      if(row.source_type!=='LEGACY_UNLINKED'||!gcMachineIds.has(String(row.machine_id)))continue;
+      const key=JSON.stringify([String(row.machine_id),row.machine_code]);
+      row.machine_hours=legacyHours.has(key)?legacyHours.get(key):null;
+    }
+    for(const row of machinePlanRows){
+      const id=String(row.machine_id);
+      if(!gcMachineIds.has(id))continue;
+      const parts=machineRows.filter(part=>String(part.machine_id)===id);
+      row.planned_minutes=!parts.length||parts.some(part=>part.machine_hours==null)?null:parts.reduce((sum,part)=>sum+Number(part.machine_hours),0)*60;
+    }
     const totals=totalsRows[0]||{},totalOk=mapNumber(totals.total_ok),totalNg=mapNumber(totals.total_ng),total=totalOk+totalNg;
     const payload={success:true,data:{from,to,pending_count:mapNumber(pendingRows[0]?.pending_count),approved_count:mapNumber(totals.approved_count),total_ok:totalOk,total_ng:totalNg,ng_rate:total>0?totalNg/total*100:0,processes,process_summary:processRows.map(r=>({process_id:Number(r.process_id),process_code:r.process_code,process_name:r.process_name,report_count:mapNumber(r.report_count),ok:mapNumber(r.ok),ng:mapNumber(r.ng)})),plan_summary:planRows.map(r=>({process_id:Number(r.process_id),planned_quantity:mapNumber(r.planned_quantity),planned_minutes:mapNumber(r.planned_minutes),plan_count:mapNumber(r.plan_count)})),shift_summary:shiftRows.map(r=>({shift:r.shift,report_count:mapNumber(r.report_count),ok:mapNumber(r.ok),ng:mapNumber(r.ng)})),daily_summary:dailyRows.map(r=>({work_date:r.work_date,report_count:mapNumber(r.report_count),ok:mapNumber(r.ok),ng:mapNumber(r.ng)})),product_summary:productRows.map(r=>({product_code:String(r.product_code||"").trim(),quantity:mapNumber(r.quantity),planned_quantity:nullableNumber(r.planned_quantity),ok:mapNumber(r.ok),ng:mapNumber(r.ng),report_count:mapNumber(r.report_count)})),machine_performance:{machine_count:mapNumber(machineTotals?.machine_count),machine_line_count:mapNumber(machineTotals?.machine_line_count),total_machine_hours:nullableNumber(machineTotals?.total_machine_hours),gross_machine_hours:nullableNumber(machineTotals?.gross_machine_hours),physical_deduction_hours:nullableNumber(machineTotals?.physical_deduction_hours),net_machine_hours:nullableNumber(machineTotals?.total_machine_hours),maximum_output:nullableNumber(machineTotals?.maximum_output),counted_output:nullableNumber(machineTotals?.counted_output),total_ok:nullableNumber(machineTotals?.machine_ok),total_ng:nullableNumber(machineTotals?.machine_ng),efficiency_percent:machineTotals?.maximum_output==null||machineTotals?.counted_output==null?null:mapNumber(machineTotals?.maximum_output)>0?mapNumber(machineTotals?.counted_output)/mapNumber(machineTotals?.maximum_output)*100:0},worker_performance:{worker_count:mapNumber(workerTotals?.worker_count),actual_worker_hours:nullableNumber(workerTotals?.actual_worker_hours),earned_standard_hours:mapNumber(workerTotals?.earned_standard_hours),efficiency_percent:workerTotals?.actual_worker_hours==null?null:mapNumber(workerTotals?.actual_worker_hours)>0?mapNumber(workerTotals?.earned_standard_hours)/mapNumber(workerTotals?.actual_worker_hours)*100:0},worker_summary:workerRows.map(r=>({worker_id:Number(r.worker_id),worker_code:r.worker_code,full_name:r.full_name,report_count:mapNumber(r.report_count),actual_output:mapNumber(r.actual_output),planned_output:mapNumber(r.planned_output),worker_hours:nullableNumber(r.worker_hours),completion_percent:mapNumber(r.planned_output)>0?mapNumber(r.actual_output)/mapNumber(r.planned_output)*100:0})),machine_summary:machineRows.map(r=>({source_type:r.source_type,machine_id:Number(r.machine_id),machine_code:r.machine_code,run_count:mapNumber(r.run_count),machine_hours:nullableNumber(r.machine_hours),maximum_output:nullableNumber(r.maximum_output),counted_output:nullableNumber(r.counted_output),ok:nullableNumber(r.ok),ng:nullableNumber(r.ng),efficiency_percent:r.maximum_output==null||r.counted_output==null?null:mapNumber(r.maximum_output)>0?mapNumber(r.counted_output)/mapNumber(r.maximum_output)*100:0})),machine_plan_summary:machinePlanRows.map(r=>({machine_id:Number(r.machine_id),machine_code:String(r.machine_code||r.machine_id),planned_quantity:nullableNumber(r.planned_quantity),planned_minutes:nullableNumber(r.planned_minutes),plan_count:mapNumber(r.plan_count)}))}};
     payload.data.physical_product_summary=physicalProductSummary;
@@ -146,7 +175,9 @@ exports.getSummary = async (req, res, next) => {
     for(const item of payload.data.plan_summary){
       const scoped=gcRows.filter(row=>Number(row.process_id)===item.process_id);
       if(!scoped.length)continue;
-      item.planned_quantity=sumGc(buildGcMonthlyScoreSummaries(scoped),'planned_output');
+      const months=buildGcMonthlyScoreSummaries(scoped);
+      const covered=months.reduce((n,row)=>n+Number(row.report_count||0),0)===scoped.length;
+      item.planned_quantity=covered?sumGc(months,'planned_output'):null;
       // Preserve the existing machine-line-aware planned minutes projection.
     }
     // Replace legacy GC SQL rollups with canonical per-process monthly facts.

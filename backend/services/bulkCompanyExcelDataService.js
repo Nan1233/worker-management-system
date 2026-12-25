@@ -257,13 +257,13 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
     deduction_type_id: Number(row.deduction_type_id),
     deduction_type_code: row.deduction_code,
     deduction_name: row.deduction_name,
-    hours: Number(row.hours) || 0
+    hours: row.hours == null || String(row.hours).trim() === '' || !Number.isFinite(Number(row.hours)) ? null : Number(row.hours)
   }));
   const defectByReport = mapDetails(defectRows, reportIds, (row) => ({
     defect_type_id: Number(row.defect_type_id),
     defect_type_code: row.defect_code,
     defect_name: row.defect_name,
-    quantity: Number(row.quantity) || 0
+    quantity: row.quantity == null || String(row.quantity).trim() === '' || !Number.isFinite(Number(row.quantity)) ? null : Number(row.quantity)
   }));
   // Resolve temp -> approved report IDs once. Repeated Array.find() inside both
   // detail loops made this O(reports × detail rows) for larger monthly exports.
@@ -443,8 +443,8 @@ async function loadBulkCompanyReports(yearMonth, actor, selectedCodes = PROCESS_
         const eventLines = (eventByReport.get(reportId) || []).map((id) => eventMap.get(id)).filter(Boolean);
         // Keep report-level deductions as Worker credit. Physical machine
         // deductions stay under machineAccounting and must not overwrite them.
-        const deductions = tempDeductions.length ? tempDeductions : persistedDeductions;
-        const reportDefects = tempDefects.length ? tempDefects : persistedDefects;
+        const deductions = code === 'GC' ? persistedDeductions : (tempDeductions.length ? tempDeductions : persistedDeductions);
+        const reportDefects = code === 'GC' ? persistedDefects : (tempDefects.length ? tempDefects : persistedDefects);
         const defects = resolveReportDefects({
           processCode: code,
           operationMode: report.operation_mode,

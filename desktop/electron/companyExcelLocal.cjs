@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
+const { calculateProductionMetrics } = require('./productionCalculationEngine.cjs');
 const { calculateMaiDoTarget, asNumber } = require(typeof process.resourcesPath === 'string' && fs.existsSync(path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs')) ? path.join(process.resourcesPath, 'shared', 'productionMetricPrimitives.cjs') : '../../shared/productionMetricPrimitives.cjs');
 
 const GROUPS = Object.freeze({
@@ -771,6 +772,7 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
   const row = sheet.getRow(rowNumber);
   const fixed = layout.fixed;
   const metrics = getMetrics(report);
+  const canonical = calculateProductionMetrics({...report, machineLines: getMachineLines(report)});
   const workDate = toExcelDate(report.work_date);
   const dateSerial = workDate ? Math.floor((workDate.getTime() - new Date(1899, 11, 30).getTime()) / 86400000) : 0;
 
@@ -787,35 +789,23 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
   ));
   setCell(row, fixed.machine, getMachineText(report));
   setCell(row, fixed.shift, safeText(report.shift).toUpperCase());
-  setCell(row, fixed.training, metrics.trainingPercent / 100, '0%');
-  setCell(row, fixed.totalTime, metrics.totalTime, '0.00');
+  setCell(row, fixed.training, canonical.trainingFactor, '0%');
+  setCell(row, fixed.totalTime, canonical.workingTime, '0.00');
 
   writeDetailColumns(row, report, layout, [], []);
 
-  if (normalizeCode(report.process_code) === 'GC' && normalizeCode(report.operation_mode) === 'MACHINE') {
-    setCell(row, fixed.deductionTotal, metrics.deductionTotal, '0.00');
-    setCell(row, fixed.actualTime, metrics.actualTime, '0.00');
-  } else {
-    setFormula(row, fixed.deductionTotal, `SUM(K${rowNumber}:Z${rowNumber})`, metrics.deductionTotal, '0.00');
-    setFormula(row, fixed.actualTime, `MAX(0,G${rowNumber}-J${rowNumber})`, metrics.actualTime, '0.00');
-  }
+  setCell(row, fixed.deductionTotal, canonical.deductionTime, '0.00');
+  setCell(row, fixed.actualTime, canonical.actualTime, '0.00');
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
   setCell(row, fixed.product, safeText(report.product_code || report.product_name));
-  const missingGcHours = normalizeCode(report.process_code) === 'GC' && normalizeCode(report.operation_mode) === 'MACHINE' && metrics.actualTime === null;
-  if (missingGcHours) {
-    setCell(row, fixed.standardOutput, null, '#,##0.00');
-    setCell(row, fixed.achievement, null, '0.00%');
-    setCell(row, fixed.outputPerHour, null, '#,##0');
-  } else {
-    setFormula(row, fixed.standardOutput, plannedOutputFormula(rowNumber), metrics.standardOutput * metrics.actualTime * (metrics.trainingPercent / 100), '#,##0.00');
-    setFormula(row, fixed.achievement, `IFERROR(AC${rowNumber}/AB${rowNumber},0)`, metrics.achievement, '0.00%');
-    setFormula(row, fixed.outputPerHour, `IFERROR(AC${rowNumber}/H${rowNumber},0)`, metrics.outputPerHour, '#,##0');
-  }
-  setCell(row, fixed.actualOutput, metrics.actualOutput, '#,##0');
+  setCell(row, fixed.standardOutput, canonical.plannedOutput, '#,##0.00');
+  setCell(row, fixed.achievement, canonical.achievement, '0.00%');
+  setCell(row, fixed.outputPerHour, canonical.outputPerHour, '#,##0');
+  setCell(row, fixed.actualOutput, canonical.adjustedOutput, '#,##0');
   setCell(row, fixed.workDate, workDate, 'dd/mm/yyyy');
-  setCell(row, fixed.ok, metrics.ok, '#,##0');
-  setFormula(row, fixed.totalNg, `SUM(AJ${rowNumber}:BB${rowNumber})`, metrics.totalNg, '#,##0');
-  setFormula(row, fixed.ngRate, `IFERROR(AH${rowNumber}/AC${rowNumber},0)`, metrics.ngRate, '0.00%');
+  setCell(row, fixed.ok, canonical.ok, '#,##0');
+  setCell(row, fixed.totalNg, canonical.allNg, '#,##0');
+  setCell(row, fixed.ngRate, canonical.ngRate, '0.00%');
 }
 
 function labelMaiLegacySummary(workbook) {

@@ -276,6 +276,9 @@ exports.getApprovedReports = async (req, res) => {
                 ELSE GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))
               END AS tt_dinh_muc,
               CASE
+                WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND ml_totals.line_count > 0 AND COALESCE(pr.standard_output,0)=0
+                THEN ml_totals.gc_target_output / NULLIF(ml_totals.gc_actual_hours,0)
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND ml_totals.line_count > 0
                  AND COALESCE(pr.standard_output,0)=0
