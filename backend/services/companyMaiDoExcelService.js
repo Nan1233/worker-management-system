@@ -290,6 +290,14 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
 
       setInputCell(row, 32, report.product_name);
       setInputCell(row, 34, actualOutput);
+      // Machine rows use saved physical snapshots, never worker target formulas.
+      if (String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
+        const run = machineLine ? asNumber(report.actual_time_hours) : null;
+        const capacity = machineLine ? asNumber(report.maximum_output) : null;
+        row.getCell(10).value = run !== null && run >= 0 ? run : null;
+        row.getCell(33).value = capacity !== null && capacity >= 0 ? capacity : null;
+        row.getCell(35).value = capacity > 0 && actualOutput !== null && actualOutput >= 0 ? actualOutput / capacity : null;
+      }
 
       const defects = report.defects || [];
       setInputCell(row, 40, sumByAliases(defects, DEFECT_ALIASES.KQD, 'quantity'));
