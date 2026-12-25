@@ -307,6 +307,25 @@ exports.updateTempReport = async (req, res) => {
             validation.normalized.standard_output = current.standard_output;
             validation.valid = Object.keys(validation.errors).length === 0;
         }
+        // Only the existing GC LONG special-work exception may retain a zero/null
+        // historical rate here; ordinary missing standards remain blocked.
+        const gcSpecialCode = String(current.product_name || "").trim().toUpperCase();
+        const gcSpecialHistorical = getProcessMachinePolicy(current.process_id).code === "GC"
+            && ["XUATNHAP", "KTCD", "TAIPP"].includes(gcSpecialCode)
+            && String(current.operation_mode || "").trim().toUpperCase() === "MANUAL"
+            && String(payload.operation_mode || "").trim().toUpperCase() === "MANUAL"
+            && !String(payload.machine_no || "").trim()
+            && String(payload.product_name || "").trim().toUpperCase() === gcSpecialCode
+            && String(current.work_date || "").slice(0,10) === String(payload.work_date || "").slice(0,10)
+            && gcWorkTypeFromOperationType(current.operation_type) === "LONG"
+            && gcWorkTypeFromOperationType(payload.operation_type) === "LONG"
+            && (current.standard_output == null || Number(current.standard_output) === 0)
+            && (payload.standard_output == null || Number(payload.standard_output) === 0);
+        if (gcSpecialHistorical) {
+            delete validation.errors.standard_output;
+            validation.normalized.standard_output = current.standard_output;
+            validation.valid = Object.keys(validation.errors).length === 0;
+        }
         if (!validation.valid) return sendValidationError(res, "Dữ liệu báo cáo không hợp lệ", validation.errors);
         const operationType = String(req.body?.operation_type || payload?.operation_type || "").trim().toUpperCase() || null;
         const operationMode = String(req.body?.operation_mode || req.body?.execution_method || payload?.operation_mode || "").trim().toUpperCase() || null;
