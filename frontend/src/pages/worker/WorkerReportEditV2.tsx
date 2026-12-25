@@ -84,8 +84,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     processCode: capabilities.processCode, processId, workDate: form.workDate, updateMachineLine: updateLine,
   });
   const pendingStandardDateRef = useRef<string | null>(null);
+  const resolvedManualStandardKey = useRef<string | null>(null);
   useEffect(() => {
     pendingStandardDateRef.current = null;
+    resolvedManualStandardKey.current = null;
     invalidateMachineLineStandardRequests();
     setLoading(true);
   }, [id, source, invalidateMachineLineStandardRequests]);
@@ -252,14 +254,19 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       return;
     }
     let active = true;
+    const lookupKey = JSON.stringify([id, source, processId, operationType, product, date]);
+    resolvedManualStandardKey.current = null;
     setForm(current => ({ ...current, standardOutput: "" }));
     void resolveProductStandard(processId, "", product, date).then(resolved => {
-      if (active) setForm(current => ({ ...current, standardOutput: s(resolved.resolved_output_per_hour) }));
+      if (active) {
+        resolvedManualStandardKey.current = lookupKey;
+        setForm(current => ({ ...current, standardOutput: s(resolved.resolved_output_per_hour) }));
+      }
     }).catch(() => {
       if (active) setError("Không lấy được định mức sản phẩm");
     });
     return () => { active = false; };
-  }, [loading, loadingMasterData, report, readOnly, isCvkMode, capabilities.processCode, operationMode, operationType, processId, form.productName, form.workDate]);
+  }, [id, source, loading, loadingMasterData, report, readOnly, isCvkMode, capabilities.processCode, operationMode, operationType, processId, form.productName, form.workDate]);
 
   const updateForm = (key: string, value: string) => {
     if (key === "workDate" && value !== form.workDate) {
@@ -335,7 +342,8 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
         && form.productName.trim() === s(report.product_name).trim()
         && form.workDate === s(report.work_date).slice(0, 10)
         && operationType === (oldLong ? "LONG" : "CUT");
-      if (!unchanged && !(Number(form.standardOutput) > 0)) {
+      const lookupKey = JSON.stringify([id, source, processId, operationType, form.productName.trim(), form.workDate]);
+      if (!unchanged && (resolvedManualStandardKey.current !== lookupKey || !(Number(form.standardOutput) > 0))) {
         setError("Vui lòng chờ định mức sản phẩm hợp lệ trước khi lưu.");
         return;
       }
