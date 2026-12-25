@@ -821,6 +821,26 @@ function labelMaiLegacySummary(workbook) {
   }
 }
 
+// The legacy sheet cannot express two different plan bases in one KPI.
+function guardMaiMixedBasis(workbook, reports) {
+  const modes = new Set(reports.map(report =>
+    String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' ? 'MACHINE' : 'WORKER'));
+  if (modes.size < 2) return;
+  for (const name of ['TT Mài', 'TG-KH-TT(MÀI)']) {
+    const sheet = workbook.getWorksheet(name);
+    if (!sheet) continue;
+    sheet.eachRow({ includeEmpty: false }, (row, index) => {
+      if (name === 'TT Mài' && index >= 343) return;
+      row.eachCell({ includeEmpty: false }, cell => {
+        const formula = cell.formula;
+        if (!formula) return;
+        // Suppress legacy aggregate formulas, not report-level data.
+        cell.value = { formula: 'IF(TRUE,"",'+formula.replace(/^\+/,'')+')', result: '' };
+      });
+    });
+  }
+}
+
 function guardMaiLinkedSummary(workbook) {
   const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
   if (!sheet) return;
@@ -1075,7 +1095,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
-    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiLinkedSummary(workbook); labelMaiLegacySummary(workbook); }
+    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiLinkedSummary(workbook); guardMaiMixedBasis(workbook, reports); labelMaiLegacySummary(workbook); }
     const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
       const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;

@@ -213,6 +213,26 @@ function labelMaiLegacySummary(workbook) {
   }
 }
 
+// The legacy sheet cannot express two different plan bases in one KPI.
+function guardMaiMixedBasis(workbook, reports) {
+  const modes = new Set(reports.map(report =>
+    String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' ? 'MACHINE' : 'WORKER'));
+  if (modes.size < 2) return;
+  for (const name of ['TT Mài', 'TG-KH-TT(MÀI)']) {
+    const sheet = workbook.getWorksheet(name);
+    if (!sheet) continue;
+    sheet.eachRow({ includeEmpty: false }, (row, index) => {
+      if (name === 'TT Mài' && index >= 343) return;
+      row.eachCell({ includeEmpty: false }, cell => {
+        const formula = cell.formula;
+        if (!formula) return;
+        // Suppress legacy aggregate formulas, not report-level data.
+        cell.value = { formula: 'IF(TRUE,"",'+formula.replace(/^\+/,'')+')', result: '' };
+      });
+    });
+  }
+}
+
 function guardMaiLinkedSummary(workbook) {
   const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
   if (!sheet) return;
@@ -528,6 +548,7 @@ async function buildMaiDoCompanyWorkbook(value) {
   fillMaiSheet(maiSheet, maiReports, yearMonth);
   guardMaiSummaryFormulas(maiSheet);
   guardMaiLinkedSummary(workbook);
+  guardMaiMixedBasis(workbook, maiReports);
   labelMaiLegacySummary(workbook);
   // Worker targets are report-level snapshots, not machine/product allocations.
   const workerSheet = workbook.addWorksheet('KH công nhân Mài');
