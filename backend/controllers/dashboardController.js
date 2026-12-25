@@ -19,7 +19,7 @@ function gcWorkerHoursAggregateSql(){
  const isGc="UPPER(p.process_code)='GC' AND UPPER(COALESCE(r.operation_mode,''))='MACHINE'";
  const unknown="g.worker_id IS NULL OR g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_total_hours<g.worker_deduction_hours";
  const firstOfficial=`SELECT MIN(gr.id) FROM production_reports gr WHERE gr.worker_id=g.worker_id AND gr.process_id=g.process_id AND gr.work_date=g.work_date AND gr.shift=g.shift AND UPPER(COALESCE(gr.operation_mode,''))='MACHINE' AND BINARY JSON_UNQUOTE(JSON_EXTRACT(gr.extra_data,'$.gc_group_request_id'))=g.gc_group_request_id ${officialReportSql("gr")}`;
- return `CASE WHEN COUNT(CASE WHEN ${isGc} AND (${unknown}) THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(CASE WHEN ${isGc} THEN CASE WHEN r.id=(${firstOfficial}) THEN g.worker_total_hours-g.worker_deduction_hours ELSE 0 END ELSE COALESCE(r.actual_time,0) END),0) END`;
+ return `CASE WHEN COUNT(CASE WHEN (${isGc} AND (${unknown})) OR (UPPER(TRIM(p.process_code))='MAI' AND (r.actual_time IS NULL OR r.actual_time<0)) THEN 1 END)>0 THEN NULL ELSE COALESCE(SUM(CASE WHEN ${isGc} THEN CASE WHEN r.id=(${firstOfficial}) THEN g.worker_total_hours-g.worker_deduction_hours ELSE 0 END ELSE COALESCE(r.actual_time,0) END),0) END`;
 }
 function getScopeSql(user, alias = "r") { const clauses=[],params=[]; if(user.role!=="admin"){clauses.push(`AND EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.manager_id = ? AND mp.process_id = ${alias}.process_id)`);params.push(user.id);} if(user.__dashboardProcessId){clauses.push(`AND ${alias}.process_id = ?`);params.push(user.__dashboardProcessId);} return {clause:clauses.join(" "),params}; }
 function getAssignmentScope(user, processColumn) {
