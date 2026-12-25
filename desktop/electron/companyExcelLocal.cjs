@@ -661,7 +661,7 @@ function getMetrics(report, processCode = report.process_code) {
   if (isMaiDo) {
     actualTime = asNumber(report.actual_time);
     const gross = asNumber(report.total_time), deduction = asNumber(report.deduction_time);
-    if (actualTime === 0 && (normalizeCode(report.operation_mode) === 'MACHINE' || Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0) && gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) actualTime = gross - deduction;
+    if (normalizeCode(processCode) === 'DO' && actualTime === 0 && (normalizeCode(report.operation_mode) === 'MACHINE' || Number((report.machinePerformance || report.machine_performance)?.machine_count || 0) > 0) && gross !== null && deduction !== null && deduction >= 0 && gross >= deduction) actualTime = gross - deduction;
   }
   const outputPerHour = actualTime > 0 && (!isMaiDo || (actualOutput !== null && actualOutput >= 0)) ? actualOutput / actualTime : isMaiDo ? null : 0;
   const target = isMaiDo ? calculateMaiDoTarget({hours: actualTime, hourlyStandard: asNumber(report.standard_output), factor: trainingFactor, output: asNumber(report.actual_output)}) : null;
@@ -833,6 +833,12 @@ function writeRow(sheet, rowNumber, report, layout, deductionTypes, defectTypes,
   setCell(row, fixed.machine, getMachineText(report));
   if (layout === LAYOUTS.MAI) {
     setCell(row, fixed.grindingSeconds, reportGrindingSeconds(report), '0.00');
+    if (normalizeCode(report.operation_mode) === 'MACHINE') {
+      const performance = report.machinePerformance ?? report.machine_performance;
+      const capacity = asNumber(report.machinePlannedOutput ?? report.machine_planned_output ?? performance?.maximum_output);
+      const status = report.runHoursStatus ?? performance?.runHoursStatus;
+      row.getCell(fixed.machine).note = 'KH máy: ' + (capacity === null ? 'Chưa xác định' : String(capacity)) + (status === 'MISSING_RUN_HOURS' ? '\nMISSING_RUN_HOURS' : '');
+    }
   }
   if (layout === LAYOUTS.DO) {
     setCell(row, fixed.relatedGrindingMachine, reportExtraValue(report, 'grinding_machine_no'));
