@@ -216,6 +216,10 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
     const dataEnd = nextHeader ? nextHeader - 2 : Math.min(sheet.rowCount, dataStart + 149);
     const rowNumbers = Array.from({ length: Math.max(0, dataEnd - dataStart + 1) }, (_, index) => dataStart + index);
     clearInputColumns(sheet, rowNumbers, inputColumns);
+    for (const rowNumber of rowNumbers) {
+      const cell = sheet.getRow(rowNumber).getCell(5);
+      if (typeof cell.note === 'string' && cell.note.startsWith('KH máy: ')) cell.note = undefined;
+    }
 
     const dateRow = sheet.getRow(headerRow - 1);
     const validDay = day <= getDaysInMonth(yearMonth);
