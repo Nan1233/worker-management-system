@@ -26,7 +26,7 @@ const { validProcessQuantity, quantityUnits } = require("../../shared/production
 const createMachineLineValidator = ({ query = defaultQuery, standardResolver: injectedStandardResolver = null } = {}) => {
     const standardResolver = injectedStandardResolver || createStandardResolver({ query });
 
-    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null }) => {
+    return async ({ processId, machineLines, operationMode = null, maxMachines = 4, workDate, allowZeroQuantity = false, report = null, historicalMachineLines = [] }) => {
         // An empty machine-line list is valid when there is no machine data to
         // validate. The caller decides whether a process requires a machine.
         // This is important for edit flows: the update model may pass an empty
@@ -349,7 +349,16 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
 
             let resolvedStandard;
             try {
-                resolvedStandard = await standardResolver.resolveStandard({
+                const prior = String(machine.process_code || "").trim().toUpperCase() === "MAI" && historicalMachineLines.find(saved => String(saved.machine_code || "").trim().toUpperCase() === String(machine.machine_code || "").trim().toUpperCase() && String(saved.product_code || "").trim() === String(productCode).trim());
+                resolvedStandard = prior ? {
+                    standardOutput: prior.standard_output,
+                    standardTimeSeconds: prior.standard_time_seconds,
+                    productStandardId: prior.product_standard_id,
+                    standardVersionId: prior.standard_version_id,
+                    machineStandardId: prior.machine_standard_id,
+                    productCode: prior.product_code,
+                    source: prior.standard_source
+                } : await standardResolver.resolveStandard({
                     processId,
                     productCode,
                     machineId: machine.id,
