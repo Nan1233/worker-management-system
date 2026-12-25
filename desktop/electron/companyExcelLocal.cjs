@@ -619,23 +619,18 @@ function getMetrics(report, processCode = report.process_code) {
   const ok = num(report.tt_ok ?? report.ok_quantity ?? report.ok);
   const totalNg = sumDetails(report.defects, 'quantity');
   const isGiaCongMachine = normalizeCode(report.process_code) === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE';
-  const machineLines = Array.isArray(report.machineLines) ? report.machineLines : [];
-  const hasValue = (value) => value !== null && value !== undefined && String(value).trim() !== '';
-  const lineParticipationHours = machineLines.reduce(
-    (sum, line) => sum + Math.max(0, num(line?.machine_time_hours)),
-    0
-  );
-  const workerTotalTime = hasValue(report.total_time)
-    ? Math.max(0, num(report.total_time))
-    : lineParticipationHours;
-  const workerDeductionTime = hasValue(report.deduction_time)
-    ? Math.max(0, num(report.deduction_time))
-    : sumDetails(report.deductions, 'hours');
+  // Preserve the approved row's hours; group attendance is a separate ledger.
+  const savedHours = value => {
+    const hours = asNumber(value);
+    return hours !== null && hours >= 0 ? hours : null;
+  };
+  const workerTotalTime = savedHours(report.total_time);
+  const workerDeductionTime = savedHours(report.deduction_time);
   const totalTime = isGiaCongMachine
     ? workerTotalTime
     : (num(report.total_time) || (num(report.actual_time ?? report.working_time ?? report.work_time) + sumDetails(report.deductions, 'hours')));
   let actualTime = isGiaCongMachine
-    ? (hasValue(report.actual_time) ? Math.max(0, num(report.actual_time)) : Math.max(0, workerTotalTime - workerDeductionTime))
+    ? savedHours(report.actual_time)
     : num(report.actual_time ?? report.working_time ?? report.work_time);
   // Approved historical snapshot takes precedence over mutable worker master data.
   const snapshot = report.training_percent_snapshot;
@@ -797,8 +792,13 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
 
   writeDetailColumns(row, report, layout, [], []);
 
-  setFormula(row, fixed.deductionTotal, `SUM(K${rowNumber}:Z${rowNumber})`, metrics.deductionTotal, '0.00');
-  setFormula(row, fixed.actualTime, `MAX(0,G${rowNumber}-J${rowNumber})`, metrics.actualTime, '0.00');
+  if (normalizeCode(report.process_code) === 'GC' && normalizeCode(report.operation_mode) === 'MACHINE') {
+    setCell(row, fixed.deductionTotal, metrics.deductionTotal, '0.00');
+    setCell(row, fixed.actualTime, metrics.actualTime, '0.00');
+  } else {
+    setFormula(row, fixed.deductionTotal, `SUM(K${rowNumber}:Z${rowNumber})`, metrics.deductionTotal, '0.00');
+    setFormula(row, fixed.actualTime, `MAX(0,G${rowNumber}-J${rowNumber})`, metrics.actualTime, '0.00');
+  }
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
   setCell(row, fixed.product, safeText(report.product_code || report.product_name));
   setFormula(row, fixed.standardOutput, plannedOutputFormula(rowNumber), metrics.standardOutput * metrics.actualTime * (metrics.trainingPercent / 100), '#,##0.00');
