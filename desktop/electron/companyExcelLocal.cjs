@@ -858,7 +858,12 @@ function guardMaiDailySnapshot(workbook) {
       const [, keys, key, values] = match;
       const plans = values.replace(/\$J\$/g, '$AG$');
       const plan = row.getCell(col + 1);
-      plan.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+plans+',"")>0),"",SUMIF('+keys+','+key+','+plans+'))', result: '' };
+      const output = row.getCell(col + 2);
+      const outputs = values.replace(/\$J\$/g, '$AH$');
+      // No matching report is not a zero-output report.
+      for (const [cell, range] of [[hours, values], [plan, plans], [output, outputs]]) {
+        cell.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+range+',"")>0),"",SUMIF('+keys+','+key+','+range+'))', result: '' };
+      }
       for (const [cell, denominator] of [[row.getCell(col - 1), hours], [row.getCell(col + 3), plan]]) {
         const numerator = row.getCell(col + 2).address;
         cell.value = { formula: 'IF(AND(ISNUMBER('+numerator+'),ISNUMBER('+denominator.address+'),'+denominator.address+'>0),'+numerator+'/'+denominator.address+',"")', result: '' };
