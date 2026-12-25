@@ -1,5 +1,5 @@
 /* This file is intentionally kept as the app-wide polish layer. Worker-specific layout rules live in the worker CSS files imported by main.tsx. */
-html,body,#root{max-width:100%;min-width:0}body{font-size:13px;overflow-x:hidden}
+html,body,#root{max-width:100%;min-width:0}body{font-size:var(--ktc-font-size,13px);overflow-x:hidden}
 
 /* Worker report actions: keep them in normal flow so they are reached at the end of the form. */
 .worker-action-group{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;transform:none!important;width:auto!important;margin:10px 0 2px!important;z-index:80!important}
