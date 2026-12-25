@@ -349,11 +349,25 @@ const machineAutocompleteOptions =
         setForm((current) => applyMachineAggregateToForm(current, aggregate, machineLines.length, activeNgOptions));
     }, [usesMultiMachineLines, machineLines, activeNgOptions]);
 
+    const gcManualResolvedKey = useRef<string | null>(null);
+    const gcMachineDate = useRef(form.workDate);
+    useEffect(() => {
+        if (processCode !== "GC" || gcMachineDate.current === form.workDate) return;
+        gcMachineDate.current = form.workDate;
+        if (operationMode !== "MACHINE") return;
+        machineLines.forEach((line, index) => {
+            if (line.productCode.trim()) void refreshMachineLineStandard(index, line.machineCode, line.productCode);
+        });
+    }, [processCode, form.workDate, operationMode, machineLines, refreshMachineLineStandard]);
     useEffect(() => {
         let active = true;
+        const gcManual = processCode === "GC" && operationMode === "MANUAL" && !isCvkMode;
+        if (gcManual) gcManualResolvedKey.current = null;
         if (!form.productName.trim() || !form.workDate) {
             return () => { active = false; };
         }
+        if (gcManual) setForm(current => ({ ...current, standardOutput: "" }));
+        const lookupKey = JSON.stringify([processInfo.id, operationType, form.productName.trim(), form.workDate]);
         void resolveProductStandard(
             processInfo.id,
             processCode === "GC" && operationMode === "MANUAL" ? "" : form.machineNo.trim(),
@@ -363,13 +377,14 @@ const machineAutocompleteOptions =
             if (!active) return;
             const resolvedOutput = Number(resolved.resolved_output_per_hour || 0);
             if (resolvedOutput > 0) {
+                if (gcManual) gcManualResolvedKey.current = lookupKey;
                 setForm((current) => ({ ...current, standardOutput: String(resolvedOutput) }));
             }
         }).catch(() => {
             // Standard lookup failure keeps the manually entered standard; KQD is always ordinary NG.
         });
         return () => { active = false; };
-    }, [processInfo.id, processCode, operationMode, form.machineNo, form.productName, form.workDate]);
+    }, [processInfo.id, processCode, operationMode, operationType, isCvkMode, form.machineNo, form.productName, form.workDate]);
 
     // KQD is an ordinary NG defect: actual output is always TT OK + every NG.
     const calculateActualOutput = (values: FormState): number =>
@@ -856,7 +871,10 @@ const machineAutocompleteOptions =
         activeNgOptions, calculateActualOutput, showToast
     });
 
-    const validateForm = (): string => validateProcessForm({
+    const validateForm = (): string => {
+        if (processCode === "GC" && !isCvkMode && operationMode === "MANUAL" && gcManualResolvedKey.current !== JSON.stringify([processInfo.id, operationType, form.productName.trim(), form.workDate])) return "Vui lòng chờ định mức sản phẩm hợp lệ.";
+        if (processCode === "GC" && operationMode === "MACHINE" && gcMachineDate.current !== form.workDate) return "Vui lòng chờ tải định mức máy theo ngày.";
+        return validateProcessForm({
         loadingMasterData,
         loadingWorker,
         worker,
@@ -880,6 +898,7 @@ const machineAutocompleteOptions =
         currentExtraFields,
         extraData,
     });
+    };
 
 
     // =====================================================

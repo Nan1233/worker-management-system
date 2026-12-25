@@ -381,6 +381,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
+    if (capabilities.processCode === "GC" && operationMode === "MANUAL" && !isCvkMode) {
+      const oldLong = ["LONG", "NEST", "NESTING", "LỒNG", "LÔNG"].includes(s(report.operation_type || report.operation).trim().toUpperCase());
+      if (s(report.operation_mode).toUpperCase() === "MANUAL" && form.productName.trim() === s(report.product_name).trim() && form.workDate === s(report.work_date).slice(0, 10) && operationType === (oldLong ? "LONG" : "CUT")) payload.standard_output = report.standard_output ?? null;
+    }
     if (source === "pending" && capabilities.processCode === "MAI" && operationMode === "MACHINE" && String(report.operation_mode).toUpperCase() === "MACHINE") {
       for (const [index, line] of normalizedLines.entries()) {
         const saved = historicalRunFor(line);
