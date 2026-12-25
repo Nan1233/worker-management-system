@@ -250,9 +250,9 @@ module.exports = {
                 // The controller validated these exact lines moments ago in the same request (options.machineLinesValidated);
                 // repeating the master-data reads here only burns Worker subrequests. The locked capacity check below
                 // still runs inside the transaction. Direct callers keep the full validation.
-                const validation = options.machineLinesValidated === true && String(processRows?.[0]?.process_code || '').trim().toUpperCase() !== 'MAI' && Array.isArray(data.machine_lines)
+                const validation = options.machineLinesValidated === true && !isParallelMachineProcess && Array.isArray(data.machine_lines)
                     ? { valid: true, lines: data.machine_lines, errors: {} }
-                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [] });
+                    : await validateMachineLines({ processId: current.process_id, machineLines: Array.isArray(data.machine_lines) ? data.machine_lines : [], operationType: data.operation_type || current.operation_type, operationMode: "MACHINE", maxMachines: 4, workDate: nextWorkDate, report: { ...current, ...data }, historicalMachineLines: oldSnapshot?.machine_lines || [], historicalWorkDate: current.work_date });
                 if (!validation.valid) { const error = new Error("Thông tin máy hoặc thời gian máy không hợp lệ"); error.status = 422; error.code = "MACHINE_LINES_INVALID"; error.isPublic = true; error.details = validation.errors; throw error; }
                 normalizedMachineLines = validation.lines;
                 if (String(processRows?.[0]?.process_code || "").trim().toUpperCase() === "MAI") {
