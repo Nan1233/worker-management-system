@@ -152,7 +152,7 @@
 @media (max-width: 1080px) {
   .mcc-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 860px) {
+@media (max-width: 767px) {
   .mcc-shell { grid-template-columns: minmax(0, 1fr); }
   .mcc-sidebar { position: fixed; z-index: 70; left: 0; width: min(280px, 86vw); transform: translateX(-100%); transition: transform .18s ease; }
   .mcc-sidebar.open { transform: translateX(0); }
@@ -172,7 +172,7 @@
 }
 
 /* Master Control: responsive search, data tables and modal recovery. */
-@media(max-width:860px){
+@media(max-width:767px){
  .mcc-shell,.mcc-main,.mcc-content{min-width:0;max-width:100%}
  .mcc-breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis}
  .mcc-table-wrap{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
