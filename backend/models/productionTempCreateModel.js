@@ -390,7 +390,7 @@ module.exports = {
 
         const lineRows = [];
         const defectRows = [];
-        for (let index = 0; index < Math.min(machineLines.length, 4); index += 1) {
+        for (let index = 0; index < (Number(options.processId) === 1 ? machineLines.length : Math.min(machineLines.length, 4)); index += 1) {
             const line = machineLines[index] || {};
             const requestedEventId = line.machine_event_id || null;
             const normalizedRequestedEventId = Number(requestedEventId) || null;
@@ -469,7 +469,7 @@ module.exports = {
             const can = Number(group?.processId) === 8;
             const machineLines = Array.isArray(group?.machineLines) ? group.machineLines : [];
             if (!Number.isInteger(reportId) || reportId <= 0) continue;
-            for (let index = 0; index < Math.min(machineLines.length, 4); index += 1) {
+            for (let index = 0; index < (Number(group?.processId) === 1 ? machineLines.length : Math.min(machineLines.length, 4)); index += 1) {
                 const line = machineLines[index] || {};
                 lineRows.push([
                     reportId, Number(line.machine_event_id) || null, Number(line.machine_id) || null,
