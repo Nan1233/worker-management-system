@@ -50,7 +50,7 @@ async function loadGcMonthlyMachineAccounting(db, rows) {
 function gcMonthlyWorkerProjection(alias) {
   if (alias !== 'r' && alias !== 'pr') throw new Error('Invalid monthly report alias');
   const machine = `UPPER(p.process_code)='GC' AND UPPER(COALESCE(${alias}.operation_mode,''))='MACHINE'`;
-  return `g.id AS monthly_worker_group_id,
+  return `CONCAT(g.worker_id, ':', HEX(g.gc_group_request_id)) AS monthly_worker_group_id,
     CASE WHEN ${machine} THEN CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_total_hours<0 OR g.worker_deduction_hours<0 OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_total_hours-g.worker_deduction_hours END ELSE ${alias}.actual_time END AS worker_participation_hours,
     CASE WHEN ${machine} THEN CASE WHEN g.worker_total_hours IS NULL OR g.worker_deduction_hours IS NULL OR g.worker_total_hours<0 OR g.worker_deduction_hours<0 OR g.worker_deduction_hours>g.worker_total_hours THEN NULL ELSE g.worker_deduction_hours END ELSE ${alias}.deduction_time END AS worker_deduction_snapshot`;
 }
