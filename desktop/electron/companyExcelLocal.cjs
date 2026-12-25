@@ -603,6 +603,7 @@ function clearReportRow(row, lastColumn) {
     // Template formulas (including shared/array formulas) are part of the
     // original workbook contract. Clear only input cells; never erase formulas.
     if (isFormulaValue(value)) continue;
+    if (typeof cell.note === 'string' && cell.note.startsWith('KH máy: ')) cell.note = undefined;
     cell.value = null;
   }
 }

@@ -423,7 +423,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
   const bodyEnd=sheet.rowCount;
   for(let r=workbook1 ? config.first-1 : config.first;r<=bodyEnd;r++){
     const row=sheet.getRow(r);
-    row.eachCell({includeEmpty:false},cell=>{if(cell.type!==ExcelJS.ValueType.Merge)cell.value=null;});
+    row.eachCell({includeEmpty:true},cell=>{if(cell.type!==ExcelJS.ValueType.Merge){if(typeof cell.note==='string'&&cell.note.startsWith('KH máy: '))cell.note=undefined;if(cell.value!==null)cell.value=null;}});
   }
   // ExcelJS columnCount scans allocated rows; cache the known output width
   // before populating report rows to avoid repeated whole-sheet scans.
