@@ -27,7 +27,7 @@
 .worker-header-user-copy small{margin-top:3px;color:#7b889a;font-size:10px}
 .worker-content{min-width:0;padding:12px 16px}
 .worker-mobile-nav{display:none}
-@media(max-width:800px){
+@media(max-width:767px){
  .worker-layout{width:100%;max-width:100%;overflow-x:clip}
  .worker-sidebar{display:none}
  .worker-main{width:100%;margin-left:0;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
@@ -56,7 +56,7 @@
 }
 
 /* Worker screens: safe bottom navigation, form space and accessible touch targets. */
-@media(max-width:800px){
+@media(max-width:767px){
  .worker-main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
  .worker-content{min-width:0;max-width:100%;overflow-wrap:break-word}
  .worker-content :is(.worker-form-card,.worker-action-group,.worker-form-shell,.machine-line){min-width:0;max-width:100%}
@@ -88,7 +88,7 @@
 .worker-header-user:hover .worker-header-avatar{background:#e1eaff}
 .worker-mobile-nav{background:var(--ktc-surface);border-top-color:#e7edf5;box-shadow:0 -5px 20px rgba(27,48,86,.045)}
 .worker-layout :is(.worker-nav button,.worker-logout,.worker-header-notification,.worker-header-user,.worker-mobile-nav button):focus-visible{outline:2px solid #5272df;outline-offset:2px}
-@media(max-width:800px){
+@media(max-width:767px){
  .worker-header{box-shadow:0 2px 12px rgba(27,48,86,.045)}
  .worker-mobile-nav button.active{background:#eef1ff;color:#3852c1}
 }
@@ -97,12 +97,12 @@
 }
 
 /* Desktop sidebar already contains the brand; avoid rendering it twice. */
-@media (min-width: 801px) {
+@media (min-width: 768px) {
   .worker-header-brand { display: none; }
 }
 
 .worker-sidebar-toggle{display:none}
-@media(min-width:801px){
+@media(min-width:768px){
  .worker-sidebar-toggle{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border:1px solid var(--ktc-border);border-radius:8px;background:var(--ktc-surface);color:var(--ktc-text);cursor:pointer}
  .worker-layout[data-sidebar-collapsed="true"] .worker-sidebar{width:56px!important;padding-inline:5px!important;box-sizing:border-box}
  .worker-layout[data-sidebar-collapsed="true"] .worker-main{margin-left:56px!important}
