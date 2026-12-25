@@ -60,6 +60,8 @@ export function buildProductionReportPayload(args: {
     if (noStandardLongWork && isNoStandardLongWork(productCode)) return 0;
     const current = Number(currentValue);
     if (Number.isFinite(current) && current > 0) return current;
+    // GC must use the date-aware resolved rate, never the largest catalogue rate.
+    if (String(args.processCode || "").trim().toUpperCase() === "GC" || Number(args.processId) === 1) return 0;
     const normalizedProduct = getFullProductCode(productCode, args.productOptions, args.processCode).toUpperCase();
     if (!normalizedProduct) return 0;
     const candidates = args.productOptions

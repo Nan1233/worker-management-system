@@ -3,7 +3,6 @@ const getDb = () => require('../config/db');
 const getAuditService = () => require('./auditService');
 const { createStandardResolver } = require('./standardResolutionService');
 const { calculateProductionOutput } = require('../../shared/productionOutput.cjs');
-const { getGcMachineRule } = require('./factoryMachineRuleService');
 const { assertProcessScope } = require('./processAuthorizationService');
 const { storedStandardSource } = require('../utils/standardSourceCode');
 
@@ -59,7 +58,7 @@ function nonNegativeInteger(value, field) {
 
 function isSharedEventManaged(processCode, machineCode, machine = null) {
   return String(processCode || '').trim().toUpperCase() === 'GC'
-    && Number(machine?.max_workers_per_machine) === 2;
+    && Boolean(machine);
 }
 
 function q(executor, sql, params = []) {
@@ -149,10 +148,7 @@ async function participantRows(executor, eventId) {
 async function assertParticipantLimit(executor, event) {
   const rows = await participantRows(executor, event.id);
   const workers = new Set(rows.map((row) => Number(row.worker_id)).filter(Boolean));
-  const machineRows = await q(executor, `SELECT machine_code,max_workers_per_machine,is_automatic,output_basis FROM machines WHERE id=? LIMIT 1`, [Number(event.machine_id)]);
-  const rule = getGcMachineRule(event.machine_code, machineRows[0] || null);
-  if (workers.size > rule.maxWorkers) throw eventError(422, 'MACHINE_WORKER_LIMIT_EXCEEDED', `Máy ${event.machine_code} chỉ cho phép tối đa ${rule.maxWorkers} người trong cùng ngày/ca`);
-  return { rows, workerIds: [...workers], maxWorkers: rule.maxWorkers };
+  return { rows, workerIds: [...workers] };
 }
 
 async function assertEventDefectWorkers(executor, eventId, defects = null) {
@@ -755,7 +751,7 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
       Number(event.machine_id)!==Number(line.machine_id)||!Number(line.machine_id)||
       code(event.machine_code)!==code(line.machine_code)||code(event.product_code)!==code(line.product_code)||
       isoDate(event.work_date)!==isoDate(workDate)||!code(shift)||code(event.shift)!==code(shift)||
-      Number(event.max_workers_per_machine)!==2||(code(event.status)!=='PENDING'&&!(lock&&retainedExistingEvent&&excludeTempReportId!=null&&code(event.status)==='APPROVED')))
+      Number(event.process_id)!==1||(code(event.status)!=='PENDING'&&!(lock&&retainedExistingEvent&&excludeTempReportId!=null&&code(event.status)==='APPROVED')))
      throw eventError(422,'MACHINE_EVENT_DIMENSION_MISMATCH','Sự kiện phải đang chờ duyệt, thuộc máy dùng chung và đúng công đoạn, sản phẩm, ngày, ca');
    if(lock){
      if(!Number.isSafeInteger(Number(workerId))||Number(workerId)<=0)throw eventError(422,'MACHINE_EVENT_INVALID','Thiếu công nhân tham gia');
@@ -769,7 +765,6 @@ async function assertApprovedEventForTempLine(executor,{report,line,context=null
          WHERE l.machine_event_id=? AND ${status} ${temp&&excludeTempReportId!=null?'AND r.id<>?':''} FOR UPDATE`,[id,...(temp&&excludeTempReportId!=null?[Number(excludeTempReportId)]:[])]);
        for(const row of participants)workers.add(Number(row.worker_id));
      }
-     if(workers.size>2)throw eventError(422,'MACHINE_WORKER_LIMIT_EXCEEDED','Sự kiện máy đã đủ công nhân');
    }
    return id;
  }

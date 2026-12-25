@@ -132,7 +132,7 @@ function buildApprovedMachineLineValues(tempLines, approvedReportId) {
     line.machine_time_hours,
     line.actual_time_hours ?? null,
     line.standard_output,
-    line.standard_time_seconds || null,
+    line.standard_time_seconds ?? null,
     storedStandardSource(line.standard_source),
     line.ok_quantity,
     line.ng_quantity,

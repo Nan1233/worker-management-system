@@ -1,3 +1,4 @@
+import { resolveProductStandard } from "../../services/masterDataService";
 import { getStoredReportDeductions, mergeEditNgOptions, mergeEditDeductionOptions, mergeEditMachineOptions, mergeEditProductOptions } from "./workerReportEditOptions";
 import GcGroupEditPanel from "./components/GcGroupEditPanel";
 import MachineOutputSummary from "./components/MachineOutputSummary";
@@ -87,8 +88,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     processCode: capabilities.processCode, processId, workDate: form.workDate, updateMachineLine: updateLine,
   });
   const pendingStandardDateRef = useRef<string | null>(null);
+  const resolvedManualStandardKey = useRef<string | null>(null);
   useEffect(() => {
     pendingStandardDateRef.current = null;
+    resolvedManualStandardKey.current = null;
     invalidateMachineLineStandardRequests();
     setLoading(true);
   }, [id, source, invalidateMachineLineStandardRequests]);
@@ -238,6 +241,37 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     });
   }, [loading, loadingMasterData, form.workDate, machineLines, refreshMachineLineStandard, readOnly, managerRoute, source, operationMode]);
 
+  // Manual GC uses the product-only resolver; unchanged identity keeps the stored rate.
+  useEffect(() => {
+    if (loading || loadingMasterData || !report || readOnly || isCvkMode || capabilities.processCode !== "GC" || operationMode !== "MANUAL") return;
+    const product = form.productName.trim();
+    const date = form.workDate;
+    if (!product || !date) return;
+    const oldType = s(report.operation_type || report.operation).trim().toUpperCase();
+    const oldLong = ["LONG", "NEST", "NESTING", "LỒNG", "LÔNG"].includes(oldType);
+    const unchanged = s(report.operation_mode).toUpperCase() === "MANUAL"
+      && product === s(report.product_name).trim()
+      && date === s(report.work_date).slice(0, 10)
+      && operationType === (oldLong ? "LONG" : "CUT");
+    if (unchanged) {
+      setForm(current => ({ ...current, standardOutput: s(report.standard_output) }));
+      return;
+    }
+    let active = true;
+    const lookupKey = JSON.stringify([id, source, processId, operationType, product, date]);
+    resolvedManualStandardKey.current = null;
+    setForm(current => ({ ...current, standardOutput: "" }));
+    void resolveProductStandard(processId, "", product, date).then(resolved => {
+      if (active) {
+        resolvedManualStandardKey.current = lookupKey;
+        setForm(current => ({ ...current, standardOutput: s(resolved.resolved_output_per_hour) }));
+      }
+    }).catch(() => {
+      if (active) setError("Không lấy được định mức sản phẩm");
+    });
+    return () => { active = false; };
+  }, [id, source, loading, loadingMasterData, report, readOnly, isCvkMode, capabilities.processCode, operationMode, operationType, processId, form.productName, form.workDate]);
+
   const updateForm = (key: string, value: string) => {
     if (key === "workDate" && value !== form.workDate) {
       if (readOnly || (managerRoute && isApprovedMachineReport(source, operationMode))) return;
@@ -305,6 +339,19 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
+    if (capabilities.processCode === "GC" && operationMode === "MANUAL" && !isCvkMode) {
+      const oldType = s(report.operation_type || report.operation).trim().toUpperCase();
+      const oldLong = ["LONG", "NEST", "NESTING", "LỒNG", "LÔNG"].includes(oldType);
+      const unchanged = s(report.operation_mode).toUpperCase() === "MANUAL"
+        && form.productName.trim() === s(report.product_name).trim()
+        && form.workDate === s(report.work_date).slice(0, 10)
+        && operationType === (oldLong ? "LONG" : "CUT");
+      const lookupKey = JSON.stringify([id, source, processId, operationType, form.productName.trim(), form.workDate]);
+      if (!unchanged && (resolvedManualStandardKey.current !== lookupKey || !(Number(form.standardOutput) > 0))) {
+        setError("Vui lòng chờ định mức sản phẩm hợp lệ trước khi lưu.");
+        return;
+      }
+    }
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
     const totalHours = actualHours + (Number.isFinite(deductionHours) ? deductionHours : 0);
@@ -338,6 +385,10 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       extraData: capabilities.processCode === "DO" ? { ...extraData, grinding_machine_no: String(normalizedLines[0]?.grindingMachineNo ?? extraData.grinding_machine_no ?? "").trim() } : extraData, operationType, isCutLongProcess: capabilities.isCutLongProcess, processCode: capabilities.processCode, isCvkMode, usesAnyMachine: operationMode === "MACHINE", usesMultiMachineLines, usesSingleMachine,
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
+    if (capabilities.processCode === "GC" && operationMode === "MANUAL" && !isCvkMode) {
+      const oldLong = ["LONG", "NEST", "NESTING", "LỒNG", "LÔNG"].includes(s(report.operation_type || report.operation).trim().toUpperCase());
+      if (s(report.operation_mode).toUpperCase() === "MANUAL" && form.productName.trim() === s(report.product_name).trim() && form.workDate === s(report.work_date).slice(0, 10) && operationType === (oldLong ? "LONG" : "CUT")) payload.standard_output = report.standard_output ?? null;
+    }
     if (source === "pending" && capabilities.processCode === "MAI" && operationMode === "MACHINE" && String(report.operation_mode).toUpperCase() === "MACHINE") {
       for (const [index, line] of normalizedLines.entries()) {
         const saved = historicalRunFor(line);
