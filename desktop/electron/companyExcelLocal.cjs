@@ -943,7 +943,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         const group = groups.get(key) || { count: 0, plan: 0, output: 0 };
         group.count += 1;
         group.plan = group.plan === null || plan === null ? null : group.plan + plan;
-        group.output = group.output === null || output === null ? null : group.output + output;
+        group.output = group.output === null || output === null || output < 0 ? null : group.output + output;
         groups.set(key, group);
       };
       workerSheet.eachRow((row, index) => {
