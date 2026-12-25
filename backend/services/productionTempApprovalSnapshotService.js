@@ -85,6 +85,21 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     }
   }
 
+  // GC legacy catalogue snapshots have no version IDs. Keep the saved positive
+  // rate only when the resolver explicitly reports missing historical data.
+  // Other failures (including conflicting versions and invalid identities) propagate.
+  async function resolveSavedApprovalStandard(item, saved, input, standardResolver) {
+    try {
+      return await standardResolver.resolveStandard(input);
+    } catch (error) {
+      if (Number(item.process_id) !== 1 ||
+          saved.standard_version_id != null || saved.machine_standard_id != null ||
+          error.code !== "HISTORICAL_STANDARD_NOT_FOUND" ||
+          !Number.isFinite(Number(saved.standard_output)) || Number(saved.standard_output) <= 0) throw error;
+      return null;
+    }
+  }
+
   // Validate machine report snapshots before any approval copy occurs.
   function createMissingMachineSnapshotError(reportId) {
     const error = new Error(`Báo cáo máy #${reportId} không có dòng máy để xác minh định mức`);
@@ -125,7 +140,7 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     });
     for (const line of tempLines) {
       await assertApprovedEventForTempLine(connection, { report: item, line, context: eventContext });
-      const resolved = await standardResolver.resolveStandard(buildMachineStandardResolutionInput(item, line));
+      const resolved = await resolveSavedApprovalStandard(item, line, buildMachineStandardResolutionInput(item, line), standardResolver);
       assertStandardSnapshotConsistency(buildStandardSnapshotConsistencyInput(line, resolved));
     }
     return;
@@ -194,7 +209,7 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
       return;
     }
 
-    const resolved = await standardResolver.resolveStandard(buildReportStandardResolutionInput(item));
+    const resolved = await resolveSavedApprovalStandard(item, item, buildReportStandardResolutionInput(item), standardResolver);
     // CVK "Công việc khác" reports intentionally have no product standard.
     // Their valid snapshot is zero output with no product/machine standard IDs.
     if (resolved?.nonProductWork) {
