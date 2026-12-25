@@ -96,17 +96,17 @@
   .worker-layout .worker-home-action strong {font-size:15px!important}
   .worker-layout .worker-home-action small {font-size:12px!important}
   .worker-layout .select-process-page {padding:8px 0 calc(90px + env(safe-area-inset-bottom));background:transparent}
-  .worker-layout .select-process-title-row h1 {font-size:18px}
+  .worker-layout .select-process-title-row h1 {font-size:calc(var(--ktc-font-size,13px) + 5px)}
   .worker-layout .worker-process-card {padding:10px;gap:6px}
-  .worker-layout .worker-process-content strong {font-size:14px}
-  .worker-layout .worker-process-content small {font-size:12px;line-height:1.45}
+  .worker-layout .worker-process-content strong {font-size:var(--ktc-font-size,13px)}
+  .worker-layout .worker-process-content small {font-size:calc(var(--ktc-font-size,13px) - 1px);line-height:1.45}
   .worker-layout .worker-form-page {padding:8px 0 calc(142px + env(safe-area-inset-bottom));background:transparent}
   .worker-layout .worker-form-shell {width:100%;max-width:100%}
   .worker-layout .worker-form-card {border-radius:var(--ktc-industrial-radius);box-shadow:none;border:1px solid var(--ktc-industrial-line)}
-  .worker-layout .worker-form-title-row h1 {font-size:18px}
+  .worker-layout .worker-form-title-row h1 {font-size:calc(var(--ktc-font-size,13px) + 5px)}
   .worker-layout .worker-field-label,.worker-layout .worker-field-block>label {font-size:13px!important;line-height:1.45!important}
   .worker-layout .worker-field-block>small {font-size:12px!important}
-  .worker-layout .worker-form-page :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {min-width:0;max-width:100%;font-size:16px!important}
+  .worker-layout .worker-form-page :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {min-width:0;max-width:100%;font-size:max(16px,var(--ktc-font-size,13px))!important}
   .worker-layout .worker-form-page :is(.worker-choice-row button,.worker-dropdown-title,.worker-machine-add-button,.worker-machine-remove-button,.worker-submit-button) {min-height:44px}
   .worker-layout .worker-submit-button {min-height:50px;font-size:15px!important}
   .worker-layout .history-page {padding:8px 0 calc(86px + env(safe-area-inset-bottom));background:transparent}
