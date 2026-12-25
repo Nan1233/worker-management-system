@@ -483,6 +483,7 @@ function clearDataRows(sheet, startRow, count, columnCount) {
     const row = sheet.getRow(r);
     for (let c = 1; c <= columnCount; c += 1) {
       const cell = row.getCell(c);
+      if (typeof cell.note === 'string' && cell.note.startsWith('KH máy: ')) cell.note = undefined;
       if (!(typeof cell.value === 'string' && cell.value.startsWith('='))) cell.value = null;
     }
   }
@@ -710,6 +711,30 @@ function applyReportRow(row, report, contract, processData, index) {
   // Ghi chú báo cáo không còn là cột xuất; dữ liệu lịch sử vẫn lưu trong DB.
   set(contract.cols.id, Number(report.id) || null);
 
+  if (contract.processCode === 'MAI') {
+    const nonnegative = value => { const n = asNumber(value); return n !== null && n >= 0 ? n : null; };
+    const net = nonnegative(report.actual_time), gross = nonnegative(report.total_time);
+    const standard = nonnegative(report.standard_output), output = nonnegative(report.actual_output);
+    const factor = trainingPercent === null ? null : trainingPercent / 100;
+    const target = net !== null && standard !== null && factor !== null ? net * standard * factor : null;
+    set(contract.cols.time, contract.timeKind === 'TOTAL' ? gross : net);
+    if (contract.cols.actualTime !== contract.cols.time) set(contract.cols.actualTime, net);
+    set(contract.cols.workTime, gross);
+    set(contract.cols.deductionTotal, nonnegative(report.deduction_time));
+    set(contract.cols.standard, target);
+    set(contract.cols.output, output);
+    set(contract.cols.ok, nonnegative(report.tt_ok));
+    set(contract.cols.ng, nonnegative(report.tt_ng));
+    set(contract.cols.achievement, target > 0 && output !== null ? output / target : null);
+    set(contract.cols.outputPerHour, net > 0 && output !== null ? output / net : null);
+    if (contract.cols.machine && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE') {
+      const performance = report.machinePerformance || report.machine_performance;
+      const capacity = nonnegative(report.machinePlannedOutput ?? report.machine_planned_output ?? performance?.maximum_output);
+      const status = performance?.runHoursStatus ?? performance?.run_hours_status ?? report.runHoursStatus;
+      row.getCell(contract.cols.machine).note = 'KH máy: ' + (capacity === null ? 'Chưa xác định' : String(capacity)) + (status === 'MISSING_RUN_HOURS' ? '\nMISSING_RUN_HOURS' : '');
+    }
+  }
+
   // These are the actual V6 renderer paths for SX3 and CVK. Do not
   // reuse the generic worker-form gross-hour plan or quantity fallback.
   if (contract.processCode === 'SX3' || contract.processCode === 'CVK') {
@@ -880,7 +905,7 @@ function writeGroupedByDate(sheet, reports, contract, processData, dateRowNumber
       const row = sheet.getRow(rowNumber);
       applySnapshot(row, dataSnapshot, columnCount);
       applyReportRow(row, report, contract, processData, index);
-      if (['SX3','CVK'].includes(contract.processCode)) { rowNumber += 1; return; }
+      if (['MAI','SX3','CVK'].includes(contract.processCode)) { rowNumber += 1; return; }
       const exportTimes = resolveWorkerParticipationTimes(report);
       const totalMinutes = exportTimes.hasMachine
         ? exportTimes.totalHours * 60
