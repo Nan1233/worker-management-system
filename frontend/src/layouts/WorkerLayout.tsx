@@ -1,5 +1,4 @@
 import DisplayPreferences, { useDisplaySidebar } from "../components/system/DisplayPreferences";
-import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Bell, ClipboardPenLine, History, Home, LogOut, UserRound, Menu } from "lucide-react";
 import { logout } from "../services/authService";
