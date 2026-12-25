@@ -125,7 +125,7 @@
   gap: 6px;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 767px) {
   .management-layout .management-content h1 { font-size: 18px; }
   .management-layout .management-content h2 { font-size: 16px; }
   .management-layout .management-content h3 { font-size: 13px; }
