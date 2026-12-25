@@ -85,6 +85,12 @@ function buildGcMonthlyScoreSummaries(rows) {
     // each worker. Keep both unknown until worker-specific credit is stored.
     const linePlan = zeroedMachineParent && (linkedPhysicalOutput || !lines.length) ? null
       : zeroedMachineParent ? sumNullable(lines.map(line => {
+      const savedRun = asNumber(line.actual_time_hours);
+      const rateSnapshot = asNumber(line.standard_output);
+      if (line.actual_time_hours != null) {
+        return savedRun !== null && savedRun >= 0 && rateSnapshot !== null && rateSnapshot >= 0 && factor !== null
+          ? calculateGcMachineLineTarget(rateSnapshot, savedRun, factor) : null;
+      }
       const gross = asNumber(line.machine_time_hours);
       const deduction = asNumber(line.deduction_time_hours);
       const adjustment = asNumber(line.adjustment_minutes);
