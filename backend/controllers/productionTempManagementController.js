@@ -372,6 +372,8 @@ exports.updateTempReport = async (req, res) => {
         if (!master.valid) return res.status(422).json({ success: false, message: "Dữ liệu danh mục không hợp lệ", errors: master.errors });
 
         const hasMachineLines = machineValidation.lines.length > 0;
+        // MAI machine capacity belongs to per-run snapshots, not the worker hourly standard.
+        // The parent must retain its saved worker standard rather than averaging physical capacity.
         const totalMachineHours = Number(machineValidation.totals?.totalMachineHours || 0);
         const manualOutput = hasMachineLines ? null : calculateProductionOutput({
             ok: validation.normalized.tt_ok,
@@ -386,7 +388,9 @@ exports.updateTempReport = async (req, res) => {
             product_name: hasMachineLines
                 ? [...new Set(machineValidation.lines.map((line) => line.product_code))].join(", ")
                 : master.productCode,
-            standard_output: hasMachineLines
+            standard_output: hasMachineLines && machinePolicy.code === "MAI"
+                ? current.standard_output
+                : hasMachineLines
                 ? (totalMachineHours > 0
                     ? Number(machineValidation.totals?.totalMaximum || 0) / totalMachineHours
                     : 0)
