@@ -404,22 +404,17 @@ async function normalizeAbsoluteRelationshipTargets(inputBuffer) {
 }
 
 function materializeSharedFormulas(workbook) {
-  workbook.eachSheet((sheet) => {
-    sheet.eachRow({ includeEmpty: false }, (row) => {
-      row.eachCell({ includeEmpty: false }, (cell) => {
-        const value = cell.value;
-        if (!value || typeof value !== 'object' || !value.sharedFormula) return;
-        try {
-          const formula = cell.formula;
-          cell.value = formula
-            ? { formula, result: value.result ?? cell.result ?? null }
-            : (value.result ?? null);
-        } catch {
-          cell.value = value.result ?? null;
-        }
-      });
+  const sharedCells = [];
+  workbook.eachSheet(sheet => sheet.eachRow({ includeEmpty: false }, row => {
+    row.eachCell({ includeEmpty: false }, cell => {
+      if (cell.value?.sharedFormula) {
+        const formula = cell.formula;
+        if (!formula) throw new Error('Không thể xác định công thức Excel: ' + sheet.name + '!' + cell.address);
+        sharedCells.push({ cell, formula, result: cell.value.result ?? '' });
+      }
     });
-  });
+  }));
+  for (const { cell, formula, result } of sharedCells) cell.value = { formula, result };
 }
 
 
