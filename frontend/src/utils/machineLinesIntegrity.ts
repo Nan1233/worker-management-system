@@ -8,7 +8,7 @@ export function detectIncompleteMachineData(report: ReportLike): string | null {
   if (report.machine_lines_load_failed) return "Không tải được danh sách máy của báo cáo. Vui lòng tải lại trang trước khi sửa.";
   const lines = Array.isArray(report.machine_lines) ? report.machine_lines : Array.isArray(report.machineLines) ? report.machineLines : [];
   const declared = String(report.machine_no ?? "").split(",").map((v) => v.trim()).filter(Boolean).length;
-  if (String(report.operation_mode ?? "").toUpperCase() === "MACHINE" && declared > 1 && lines.length < declared) {
+  if (String(report.operation_mode ?? "").toUpperCase() === "MACHINE" && declared > 0 && lines.length < declared) {
     return `Dữ liệu máy tải về không đầy đủ (${lines.length}/${declared} máy). Vui lòng tải lại trang trước khi sửa.`;
   }
   return null;
