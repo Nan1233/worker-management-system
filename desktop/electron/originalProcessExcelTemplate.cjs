@@ -535,8 +535,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // The approved DB standard is a per-hour rate. Excel's "Định mức"
     // column is the target for this report's hours, not the hourly rate.
     // Keep it editable as a native formula so recalculation follows edits.
-    const visibleHoursColumn = maiDo ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
-    const visibleHours = asNumeric(unifiedTimeColumns ? values.workingTime : values.actualTime);
+    const gcMachine = code === "GC" && String(report.operation_mode || "").trim().toUpperCase() === "MACHINE";
+    const visibleHoursColumn = maiDo || gcMachine ? actualTimeColumn : (workingTimeColumn || actualTimeColumn);
+    const visibleHours = asNumeric(unifiedTimeColumns && !gcMachine ? values.workingTime : values.actualTime);
     const standardRate = asNumeric(snapshot.standard);
     const factor = maiDo ? asNumeric(values.training) : 1;
     const expectedQuantity = visibleHours !== null && visibleHours >= 0 && standardRate !== null
@@ -559,7 +560,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
       const r = row.number;
-      if (maiDo && standardRate !== null && standardRate >= 0 && trainingColumn) {
+      if (gcMachine) {
+        cell.value = asNumeric(snapshot.plannedOutput);
+      } else if (maiDo && standardRate !== null && standardRate >= 0 && trainingColumn) {
         const hours = visibleHoursColumn + r;
         const training = trainingColumn + r;
         cell.value = {
@@ -580,8 +583,9 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const cell = row.getCell(toNumber(achievementColumn));
       const r = row.number;
       const output = asNumeric(values.output);
-      const ratio = expectedQuantity !== null && expectedQuantity > 0 && output !== null && (!maiDo || output >= 0)
-        ? output / expectedQuantity : null;
+      const targetQuantity = gcMachine ? asNumeric(snapshot.plannedOutput) : expectedQuantity;
+      const ratio = targetQuantity !== null && targetQuantity > 0 && output !== null && (!maiDo || output >= 0)
+        ? output / targetQuantity : null;
       cell.value = {
         formula: maiDo ? 'IFERROR(IF(AND(ISNUMBER(' + outputColumn + r + '),' + outputColumn + r + '>=0,' + targetColumn + r + '>0),' + outputColumn + r + '/' + targetColumn + r + ',""),"")' : 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
@@ -592,7 +596,7 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
     // Every process with a productivity column uses its own visible hour
     // column, even when the original form has only one time column (K1/XLBV).
     if (visibleHoursColumn && outputColumn && outputPerHourColumn) {
-      const time = asNumeric(unifiedTimeColumns ? values.workingTime : values.actualTime);
+      const time = asNumeric(unifiedTimeColumns && !gcMachine ? values.workingTime : values.actualTime);
       const quantity = asNumeric(values.output);
       const preview = time !== null && time > 0 && quantity !== null
         ? quantity / time : "";
