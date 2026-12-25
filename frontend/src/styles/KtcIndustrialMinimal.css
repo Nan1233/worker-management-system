@@ -97,7 +97,7 @@
   .worker-layout .worker-home-action small {font-size:12px!important}
   .worker-layout .select-process-page {padding:8px 0 calc(90px + env(safe-area-inset-bottom));background:transparent}
   .worker-layout .select-process-title-row h1 {font-size:18px}
-  .worker-layout .worker-process-card {min-height:88px;padding:12px;gap:12px}
+  .worker-layout .worker-process-card {padding:10px;gap:6px}
   .worker-layout .worker-process-content strong {font-size:14px}
   .worker-layout .worker-process-content small {font-size:12px;line-height:1.45}
   .worker-layout .worker-form-page {padding:8px 0 calc(142px + env(safe-area-inset-bottom));background:transparent}
