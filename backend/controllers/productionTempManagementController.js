@@ -302,7 +302,7 @@ exports.updateTempReport = async (req, res) => {
         // Existing MAI machine reports retain their authoritative worker standard.
         // Do not reject an unchanged historical missing/zero standard merely because
         // the generic create validator requires a positive standard.
-        if (getProcessMachinePolicy(current.process_id).code === "MAI" && String(current.operation_mode || "").toUpperCase() === "MACHINE" && String(payload.operation_mode || "").toUpperCase() === "MACHINE" && (current.standard_output == null || Number(current.standard_output) === 0)) {
+        if (getProcessMachinePolicy(current.process_id).code === "MAI" && String(current.operation_mode || "").toUpperCase() === "MACHINE" && String(payload.operation_mode || "").toUpperCase() === "MACHINE" && (current.standard_output == null || Number(current.standard_output) === 0) && (payload.standard_output == null || (String(payload.standard_output).trim() !== "" && Number(payload.standard_output) === 0))) {
             delete validation.errors.standard_output;
             validation.normalized.standard_output = current.standard_output;
             validation.valid = Object.keys(validation.errors).length === 0;
