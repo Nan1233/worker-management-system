@@ -223,7 +223,7 @@ button { font-family:inherit; }
 
 /* Modals */
 .management-modal-backdrop, .modal-backdrop, .selected-reject-backdrop, .excel-db-preview-backdrop { background:rgba(14,30,52,.46) !important; backdrop-filter:blur(3px); }
-.management-modal, .modal-card, .selected-reject-modal, .excel-db-preview-modal { border:1px solid #dce5ee !important; border-radius:14px !important; box-shadow:0 24px 70px rgba(13,34,59,.20) !important; }
+.management-modal, .modal-card, .selected-reject-modal, .excel-db-preview-modal { border:1px solid #dce5ee !important; border-radius:var(--ktc-radius-card) !important; box-shadow:var(--ktc-shadow-md) !important; }
 
 /* Responsive */
 @media (max-width: 1050px) {
