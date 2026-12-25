@@ -89,9 +89,11 @@ test('Desktop hidden machine-event sheet stores each physical event exactly once
   assert.equal(sheet.getCell('K2').value, 6);
   assert.equal(sheet.getCell('A3').value, 56);
   assert.equal(sheet.getCell('K3').value, 2);
-  // Header contract (17 columns A..Q): O=machine_deduction_hours, P=machine_deductions_json, Q=machine_deduction_status.
+  // Header contract (18 columns A..R): O=machine_deduction_hours, P=machine_deductions_json, Q=machine_deduction_status.
   assert.deepEqual(sheet.getRow(1).values.slice(15, 18), ['machine_deduction_hours', 'machine_deductions_json', 'machine_deduction_status']);
-  assert.equal(sheet.getRow(1).cellCount, 17);
+  assert.equal(sheet.getRow(1).cellCount, 18);
+  assert.equal(sheet.getCell('R1').value, 'physical_ledger_scope');
+  assert.equal(sheet.getCell('R2').value, 'UNSPECIFIED');
   assert.equal(sheet.getCell('O2').value, 0.5);
   assert.equal(sheet.getCell('P2').value, null);
   assert.equal(sheet.getCell('Q2').value, 'TOTAL_ONLY_NO_BREAKDOWN');
