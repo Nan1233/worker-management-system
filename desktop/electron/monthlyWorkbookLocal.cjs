@@ -970,15 +970,20 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
     const expectedQuantity = values.standard != null && Number.isFinite(hourlyStandard)
       && Number.isFinite(visibleHours) && visibleHours >= 0
       ? hourlyStandard * visibleHours : null;
-    if (expectedQuantity !== null) values.standard = expectedQuantity;
-    if (expectedQuantity !== null && expectedQuantity > 0 && values.output != null
+    if (!gcMachine && expectedQuantity !== null) values.standard = expectedQuantity;
+    if (!gcMachine && expectedQuantity !== null && expectedQuantity > 0 && values.output != null
       && Number.isFinite(Number(values.output)))
       values.achievement = Number(values.output) / expectedQuantity;
 
     columns.forEach((column, columnIndex) => {
       const cell = sheet.getCell(rowNumber, columnIndex + 1);
       const value = values[column.key];
-      if (column.key === 'standard' && expectedQuantity !== null) {
+      if (gcMachine && ['standard','achievement','outputPerHour'].includes(column.key)) {
+        // GC machine targets and rates are already calculated per participation line.
+        // Do not reconstruct them from a displayed aggregate hour column.
+        cell.value = column.key === 'standard' ? (values.plannedOutput ?? null)
+          : (value ?? null);
+      } else if (column.key === 'standard' && expectedQuantity !== null) {
         const hoursIndex = workingColumnIndex >= 0 ? workingColumnIndex : actualColumnIndex;
         if (hoursIndex >= 0) {
           const hoursRef = sheet.getColumn(hoursIndex + 1).letter + rowNumber;
