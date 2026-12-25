@@ -6,8 +6,8 @@ import "./ProcessTracking.css";
 import "./ProcessTrackingDashboard.css";
 
 type Process = {id:number;process_code?:string;process_name:string};
-type Machine = {machine_id:number;machine_code:string;maximum_output:number;counted_output:number;ok:number;ng:number;machine_hours:number|null};
-type Product = {product_code:string;planned_quantity:number;quantity:number;ok:number;ng:number;report_count:number};
+type Machine = {machine_id:number;machine_code:string;maximum_output:number|null;counted_output:number|null;ok:number|null;ng:number|null;machine_hours:number|null};
+type Product = {product_code:string;planned_quantity:number|null;quantity:number|null;ok:number|null;ng:number|null;report_count:number};
 type Worker = {worker_id:number;worker_code:string;full_name:string;planned_output:number|null;actual_output:number|null;worker_hours:number|null;report_count:number};
 type Daily = {work_date:string;ok:number|null;ng:number|null;report_count:number};
 type Summary = {processes:Process[];total_ok:number|null;total_ng:number|null;daily_summary:Daily[];machine_summary:Machine[];product_summary:Product[];worker_summary:Worker[];machine_performance?:{total_machine_hours:number|null;machine_count:number};worker_performance?:{worker_count:number;actual_worker_hours:number|null};plan_summary?:{process_id:number;planned_quantity:number|null}[]};
