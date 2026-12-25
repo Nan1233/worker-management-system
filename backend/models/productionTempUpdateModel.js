@@ -240,6 +240,20 @@ module.exports = {
                 }
             }
             const nextWorkDate = Object.prototype.hasOwnProperty.call(data, "work_date") ? String(data.work_date || "").slice(0,10) : String(current.work_date || "").slice(0,10);
+            // GC manual edits retain the authoritative historical rate when lookup identity is unchanged.
+            if (resolvedProcessCode === "GC") {
+                const next = (key) => Object.hasOwn(data, key) ? data[key] : current[key];
+                const mode = (value) => String(value ?? "").trim().toUpperCase();
+                const { gcWorkTypeFromOperationType } = require("../utils/gcMachineWorkType");
+                if (mode(current.operation_mode) === "MANUAL" && mode(next("operation_mode")) === "MANUAL"
+                    && String(next("product_name") ?? "").trim() === String(current.product_name ?? "").trim()
+                    && nextWorkDate === String(current.work_date || "").slice(0, 10)
+                    && gcWorkTypeFromOperationType(next("operation_type")) === gcWorkTypeFromOperationType(current.operation_type)) {
+                    for (const key of ["standard_output", "standard_version_id", "machine_standard_id"]) {
+                        data[key] = current[key];
+                    }
+                }
+            }
             const nextActualTime = Object.prototype.hasOwnProperty.call(data, "actual_time") ? Math.max(0, Number(data.actual_time) || 0) : Math.max(0, Number(current.actual_time) || 0);
             let normalizedMachineLines = null;
             // The controller already resolved the process code from the same report row; only query when a
