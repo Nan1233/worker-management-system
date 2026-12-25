@@ -65,6 +65,7 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
       workDate: item.work_date,
       standardVersionId: line.standard_version_id,
       machineStandardId: line.machine_standard_id,
+      ...(Number(item.process_id) === 1 ? { operationMode: "MACHINE", workType: explicitGcWorkType({ isGc: true, operationType: item.operation_type }) } : {}),
     };
   }
 
@@ -138,6 +139,7 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
       workDate: item.work_date,
       standardVersionId: item.standard_version_id,
       machineStandardId: item.machine_standard_id,
+      ...(Number(item.process_id) === 1 ? { operationMode: "MANUAL" } : {}),
       // GC manual (no machine): the report's saved Cắt/Lồng choice; null for every other process.
       workType: explicitGcWorkType({ isGc: Number(item.process_id) === 1, operationType: item.operation_type }),
     };
