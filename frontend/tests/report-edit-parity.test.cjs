@@ -49,7 +49,8 @@ test('edit form: no silent returns, no extra status card, shared sections only',
   assert.match(edit, /getWorkerEditWindow\(report\)\.editable/);
   assert.match(edit, /validateMachineLines\(/);
   assert.match(edit, /TEMP_REPORT_VERSION_CONFLICT/);
-  assert.match(edit, /\{!usesMultiMachineLines && <ProcessTimeDeductionSection/);
+  // Pending MAI machine reports also expose worker-level time/deductions.
+  assert.match(edit, /\{\(!usesMultiMachineLines \|\| \(source === "pending" && capabilities\.processCode === "MAI" && operationMode === "MACHINE"\)\) && <ProcessTimeDeductionSection/);
   assert.match(edit, /if \(approvedMachineNoteOnly\)/);
   assert.match(edit, /<fieldset disabled=\{approvedMachineNoteOnly\}/);
 });
