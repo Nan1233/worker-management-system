@@ -312,10 +312,21 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     const normalizedLines = operationMode === "MACHINE" ? machineLines.filter((line) => line.machineCode.trim() || line.productCode.trim()) : [];
     if (operationMode === "MACHINE" && (!normalizedLines.length || normalizedLines.some((line) => !line.machineCode.trim() || !line.productCode.trim()))) { setError("Vui lòng nhập đủ mã máy và mã sản phẩm cho từng máy."); return; }
     if (operationMode === "MACHINE" && normalizedLines.some(line => line.standardLoading)) { setError("Vui lòng chờ tải định mức."); return; }
+    const historicalRunFor = (line: MachineLineState) => {
+      if (source !== "pending" || capabilities.processCode !== "MAI") return undefined;
+      const matches = sourceLines.filter((saved: any) => s(saved.machine_code).trim().toUpperCase() === line.machineCode.trim().toUpperCase() && s(saved.product_code).trim() === line.productCode.trim());
+      if (matches.length !== 1) return undefined;
+      const saved = matches[0];
+      const run = saved.actual_time_hours;
+      const display = run == null || s(run).trim() === "" ? { hours: "", minutes: "" } : hm(Number(run));
+      const deductionMinutes = Object.values(line.deductions || {}).reduce((sum, value) => sum + n(value), 0);
+      return s(line.hours) === s(display.hours) && s(line.minutes) === s(display.minutes) && deductionMinutes === Math.round(n(saved.deduction_time_hours) * 60) ? saved : undefined;
+    };
     if (operationMode === "MACHINE" && normalizedLines.length) {
       const validationError = validateMachineLines({
         processCode: capabilities.processCode,
         machineLines: normalizedLines,
+        preserveHistoricalRun: (line) => Boolean(historicalRunFor(line)),
         maxMachines: maxMachineCount,
         isMachineValid: (code) => editMachineOptions.some((item: any) => s(item.machine_code).trim().toUpperCase() === code.trim().toUpperCase()),
         isProductValid: (machineCode, productCode) => getMachineProductOptions(machineCode).some((item: any) => s(item.product_code).trim().toUpperCase() === productCode.trim().toUpperCase()),
@@ -328,6 +339,14 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       machineLines: normalizedLines, machineOptions: editMachineOptions, productOptions: editProductOptions, activeNgOptions: editNgOptions, deductions, activeDeductionOptions: editDeductionOptions,
     });
     if (source === "pending" && capabilities.processCode === "MAI" && operationMode === "MACHINE" && String(report.operation_mode).toUpperCase() === "MACHINE") {
+      for (const [index, line] of normalizedLines.entries()) {
+        const saved = historicalRunFor(line);
+        const submitted = payload.machine_lines?.[index];
+        if (!saved || !submitted || s(submitted.machine_code).trim().toUpperCase() !== line.machineCode.trim().toUpperCase() || s(submitted.product_code).trim() !== line.productCode.trim()) continue;
+        submitted.actual_time_hours = saved.actual_time_hours ?? null;
+        submitted.machine_time_hours = saved.machine_time_hours;
+        submitted.deduction_time_hours = saved.deduction_time_hours;
+      }
       // Parent attendance is independent of physical machine runs.
       payload.actual_time = actualHours;
       payload.deduction_time = Number.isFinite(deductionHours) ? deductionHours : 0;
