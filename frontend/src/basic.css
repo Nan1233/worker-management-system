@@ -32,7 +32,7 @@ body {
   min-height: 100dvh;
   background: var(--ktc-bg);
   color: var(--ktc-text);
-  font-family: Arial, "Segoe UI", sans-serif;
+  font-family: var(--ktc-font-family);
   line-height: 1.45;
   overflow-x: hidden;
 }
