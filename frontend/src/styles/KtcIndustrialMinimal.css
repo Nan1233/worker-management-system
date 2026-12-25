@@ -33,7 +33,7 @@
   .management-layout .management-header {background:var(--ktc-surface)!important;box-shadow:none!important}
   .management-layout .management-main {background:var(--ktc-industrial-wash)!important}
   .management-layout .management-menu {padding-right:0!important}
-  .management-layout .management-menu button {font-size:13px!important;line-height:1.3!important;min-height:42px!important}
+  .management-layout .management-menu button {font-size:13px!important;line-height:1.3!important;min-height:36px!important}
   .management-layout .management-menu button.active {background:#eaf2ff!important;color:#175eb7!important;box-shadow:inset 3px 0 0 #1769d2!important}
   .management-layout .management-content {max-width:100%;min-width:0;margin-inline:auto}
   .management-content :is(.pending-list-card,.pending-filter-card,.ptd-panel,.management-report-card,.management-filter-card) {border-color:var(--ktc-industrial-line);box-shadow:var(--ktc-industrial-shadow)}
@@ -67,7 +67,7 @@
   .worker-layout .worker-content {padding:8px 10px 18px}
   .worker-layout .worker-header {background:var(--ktc-surface);border-color:var(--ktc-industrial-line)}
   .worker-layout .worker-mobile-nav {
-    grid-template-columns:repeat(4,minmax(0,1fr));
+    grid-template-columns:repeat(5,minmax(0,1fr));
     background:var(--ktc-surface);
     border-top:1px solid var(--ktc-industrial-line);
     box-shadow:0 -3px 16px rgba(16,42,67,.055);
