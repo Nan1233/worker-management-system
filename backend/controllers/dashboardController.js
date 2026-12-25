@@ -146,7 +146,9 @@ exports.getSummary = async (req, res, next) => {
     for(const item of payload.data.plan_summary){
       const scoped=gcRows.filter(row=>Number(row.process_id)===item.process_id);
       if(!scoped.length)continue;
-      item.planned_quantity=sumGc(buildGcMonthlyScoreSummaries(scoped),'planned_output');
+      const months=buildGcMonthlyScoreSummaries(scoped);
+      const covered=months.reduce((n,row)=>n+Number(row.report_count||0),0)===scoped.length;
+      item.planned_quantity=covered?sumGc(months,'planned_output'):null;
       // Preserve the existing machine-line-aware planned minutes projection.
     }
     // Replace legacy GC SQL rollups with canonical per-process monthly facts.
