@@ -3,10 +3,10 @@
 }
 
 .download-card {
-    max-width: 980px;
-    padding: 26px;
+    max-width: 100%;
+    padding: 16px;
     border: 1px solid #e2e8f0;
-    border-radius: 24px;
+    border-radius: var(--ktc-radius-card);
     background: white;
     box-shadow: 0 14px 32px rgba(15, 23, 42, 0.06);
 }
@@ -31,7 +31,7 @@
 .download-header h1 {
     margin: 0;
     color: #173b67;
-    font-size: 28px;
+    font-size:calc(var(--ktc-font-size,13px) + 9px);
 }
 
 .download-header p {
@@ -47,8 +47,8 @@
 }
 
 .export-box {
-    min-height: 180px;
-    padding: 20px;
+    min-height: 120px;
+    padding: 12px;
     display: flex;
     align-items: flex-start;
     gap: 14px;
@@ -81,14 +81,14 @@
 .export-box h3 {
     margin: 0 0 8px;
     color: #173b67;
-    font-size: 18px;
+    font-size:calc(var(--ktc-font-size,13px) + 5px);
 }
 
 .export-box p {
     margin: 0;
     color: #5f7088;
     line-height: 1.65;
-    font-size: 14px;
+    font-size:calc(var(--ktc-font-size,13px) + 1px);
 }
 
 @media (max-width: 960px) {
@@ -97,10 +97,10 @@
     }
 }
 
-.download-page .download-card { width: 100%; max-width: 980px; margin-inline: auto; }
+.download-page .download-card { width: 100%; max-width: 100%; margin-inline: auto; }
 .download-page .download-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
 .download-page .download-actions button, .download-page .export-box button { min-height: 40px; padding: 8px 14px; border: 1px solid #b9d2f5; border-radius: 9px; background: #f6faff; color: #174ea6; font-weight: 650; cursor: pointer; }
 .download-page .download-actions button.primary, .download-page .export-box button.primary { background: #1769d2; color: #fff; border-color: #1769d2; }
 .download-page .export-box button:disabled { opacity: .55; cursor: not-allowed; }
 .download-page button:focus-visible { outline: 2px solid #1769d2; outline-offset: 2px; }
-@media (max-width: 720px) { .download-page { padding: 12px; } .download-page .download-card { padding: 16px; border-radius: 14px; } .download-page .download-header { gap: 10px; } .download-page .download-header h1 { font-size: 22px; } .download-page .download-header-icon { width: 40px; height: 40px; border-radius: 12px; } .download-page .export-box { flex-direction: column; padding: 14px; min-height: 0; border-radius: 12px; } .download-page .download-actions button { width: 100%; } }
+@media (max-width: 720px) { .download-page { padding: 12px; } .download-page .download-card { padding: 16px; border-radius: 14px; } .download-page .download-header { gap: 10px; } .download-page .download-header h1 { font-size:calc(var(--ktc-font-size,13px) + 9px); } .download-page .download-header-icon { width: 40px; height: 40px; border-radius: 12px; } .download-page .export-box { flex-direction: column; padding: 14px; min-height: 0; border-radius: 12px; } .download-page .download-actions button { width: 100%; } }
