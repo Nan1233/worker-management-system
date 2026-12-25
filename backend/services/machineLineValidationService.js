@@ -388,7 +388,9 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             }
 
             const standardOutput = Number(resolvedStandard.standardOutput);
-            if (!Number.isFinite(standardOutput) || standardOutput <= 0) {
+            const unchangedHistoricalOutput = Boolean(preserveRun && okQuantity === Number(savedMaiRun.ok_quantity) && ngQuantity === Number(savedMaiRun.ng_quantity));
+            const preserveMissingStandard = unchangedHistoricalOutput && (resolvedStandard.standardOutput == null || standardOutput === 0);
+            if (!preserveMissingStandard && (!Number.isFinite(standardOutput) || standardOutput <= 0)) {
                 errors[`machine_lines.${index}.product_code`] =
                     `Chưa có định mức hợp lệ cho ${productCode} trên máy ${machine.machine_code}`;
                 continue;
@@ -405,7 +407,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             });
             const countedOutput = can ? (quantityUnits(okQuantity, "CAN") + quantityUnits(calculatedNgQuantity, "CAN")) / 100 : k2.present ? okQuantity + calculatedNgQuantity : outputMetrics.actualOutput;
             const earnedStandardHours = standardOutput > 0 ? countedOutput / standardOutput : 0;
-            if (okQuantity > maximumOkOutput + 0.0001) {
+            if (!unchangedHistoricalOutput && okQuantity > maximumOkOutput + 0.0001) {
                 errors[`machine_lines.${index}.output`] =
                     `Máy ${machine.machine_code}: OK không được vượt 200% định mức (${Math.floor(maximumOkOutput).toLocaleString("vi-VN")} sản phẩm)`;
                 continue;
@@ -424,7 +426,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 deduction_time_hours: deductionTimeHours,
                 deductions: normalizedDeductions,
                 standard_time_seconds: Number(resolvedStandard.standardTimeSeconds || 0) || null,
-                standard_output: standardOutput,
+                standard_output: preserveMissingStandard ? resolvedStandard.standardOutput : standardOutput,
                 standard_source: resolvedStandard.source === "MACHINE" ? "MACHINE" : "PRODUCT_VERSION",
                 counted_output: countedOutput,
                 earned_standard_hours: earnedStandardHours,
