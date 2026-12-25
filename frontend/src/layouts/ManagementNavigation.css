@@ -36,14 +36,14 @@
 .management-layout .management-user-copy small{color:#8491a5!important;font-size:10px!important}
 .management-layout .management-content{min-width:0!important;padding:12px 16px 20px!important}
 .management-layout .management-mobile-nav{display:none!important}
-@media(max-width:1100px) and (min-width:801px){
+@media(max-width:1100px) and (min-width:768px){
  .management-layout .management-sidebar{width:220px!important}
  .management-layout .management-main{margin-left:220px!important}
  .management-layout .management-content{padding:18px!important}
  .management-layout .management-header{padding-inline:16px!important}
  .management-layout .management-user-copy{display:none!important}
 }
-@media(max-width:800px){
+@media(max-width:767px){
  .management-layout .management-sidebar{display:none!important}
  .management-layout .management-main{margin-left:0!important;padding-bottom:68px!important}
  .management-layout .management-header{height:56px!important;min-height:56px!important;padding:0 10px!important;gap:8px!important}
@@ -72,7 +72,7 @@
 
 /* KTC desktop visual polish: calm surfaces, readable density, stable sidebar.
    Scoped to management; no permissions, navigation or data behavior changes. */
-@media(min-width:801px){
+@media(min-width:768px){
  .management-layout .management-sidebar{background:var(--ktc-surface)!important;border-right:1px solid #e6ebf3!important;box-shadow:none!important}
  .management-layout .management-main{background:#f5f7fb!important}
  .management-layout .management-header{background:var(--ktc-surface)!important;box-shadow:none!important;border-bottom:1px solid #e7ecf3!important}
@@ -83,7 +83,7 @@
  .management-layout .management-nav-group-title{letter-spacing:.075em!important}
  .management-layout .management-sidebar-account{border-top:1px solid #edf0f5!important}
 }
-@media(min-width:801px) and (max-width:1250px){
+@media(min-width:768px) and (max-width:1250px){
  .management-layout .management-sidebar{width:220px!important}
  .management-layout .management-main{margin-left:220px!important}
  .management-layout .management-menu{padding-right:0!important}
@@ -94,7 +94,7 @@
 
 /* Responsive shell: escape/outside dismissal, safe areas and local table scrolling. */
 .management-layout .management-mobile-dismiss{display:none}
-@media(max-width:800px){
+@media(max-width:767px){
  .management-layout .management-mobile-dismiss{position:fixed;inset:0;z-index:99;display:block;width:100%;height:100%;border:0;background:rgba(12,28,46,.18);cursor:pointer}
  .management-layout .management-main{padding-bottom:calc(72px + env(safe-area-inset-bottom))!important}
  .management-layout .management-mobile-nav{height:calc(64px + env(safe-area-inset-bottom))!important;min-height:calc(64px + env(safe-area-inset-bottom))!important;box-sizing:border-box!important;padding:4px max(6px,env(safe-area-inset-left)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right))!important}
@@ -108,7 +108,7 @@
 
 /* Desktop rail toggle: keep the same permitted navigation and accessible names. */
 .management-layout .management-sidebar-toggle{display:none}
-@media(min-width:801px){
+@media(min-width:768px){
  .management-layout .management-sidebar-toggle{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:1px solid var(--ktc-border);border-radius:8px;background:var(--ktc-surface);color:var(--ktc-text);cursor:pointer;pointer-events:auto}
  .management-layout[data-sidebar-collapsed="true"] .management-sidebar{width:56px!important;padding-inline:5px!important}
  .management-layout[data-sidebar-collapsed="true"] .management-main{margin-left:56px!important}
