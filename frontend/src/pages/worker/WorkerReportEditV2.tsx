@@ -1,6 +1,5 @@
 import { resolveProductStandard } from "../../services/masterDataService";
 import { getStoredReportDeductions, mergeEditNgOptions, mergeEditDeductionOptions, mergeEditMachineOptions, mergeEditProductOptions } from "./workerReportEditOptions";
-import GcGroupEditPanel from "./components/GcGroupEditPanel";
 import MachineOutputSummary from "./components/MachineOutputSummary";
 import type { ReactNode } from "react";
 import { resolveCutExecutionMode } from "./cutExecutionMode.js";
@@ -67,9 +66,6 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const [loading, setLoading] = useState(true);
   const [loadingMasterData, setLoadingMasterData] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [groupSaved, setGroupSaved] = useState(false);
-  const [groupBusy, setGroupBusy] = useState(false);
-  useEffect(() => { setGroupSaved(false); setGroupBusy(false); }, [id, source]);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState(0);
   const [showNg, setShowNg] = useState(false);
@@ -320,7 +316,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   const approvedMachineNoteOnly = isApprovedMachineReport(source, operationMode) && managerRoute;
   const isK1Report = Number(report?.process_id) === 4;
   const save = async () => {
-    if (!report || readOnly || groupSaved || groupBusy) return;
+    if (!report || readOnly) return;
     if (!managerRoute && !getWorkerEditWindow(report).editable) { setError("Báo cáo không còn ở trạng thái được phép sửa."); return; }
     if (source === "pending" && !report.updated_at) { setError("Thiếu phiên bản báo cáo. Vui lòng tải lại trước khi sửa."); return; }
     setError("");
@@ -472,7 +468,6 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
   if (loading) return <div className="detail-container"><div className="detail-state">Đang tải biểu mẫu...</div></div>;
   if (!report) return <div className="detail-container"><div className="detail-state error">{error || "Không tìm thấy báo cáo."}</div></div>;
   const timeText = managerRoute || !WORKER_EDIT_TIME_LIMIT_ENABLED ? "Không giới hạn" : formatRemaining(remaining);
-  const gcGroupId = (() => { try { const extra = typeof report?.extra_data === "string" ? JSON.parse(report.extra_data) : report?.extra_data; return typeof extra?.gc_group_request_id === "string" ? extra.gc_group_request_id : ""; } catch { return ""; } })();
   const processTitle = readOnly ? `Chi tiết báo cáo · ${report.process_name || capabilities.processCode}` : `Sửa báo cáo · ${report.process_name || capabilities.processCode}`;
 
   return <div className={`ktc-page worker-form-page ${managerRoute ? "manager-worker-report-form" : ""} ${readOnly ? "manager-worker-report-readonly" : ""}`}>
@@ -480,8 +475,6 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
     <main className="worker-form-container">
       {error && <div className="worker-form-card" style={{ color: "#b42318", marginBottom: 12 }}>{error}</div>}
       {readOnly && reportSupplement?.(report)}
-      {groupSaved && <button type="button" className="worker-reset-button" onClick={()=>window.location.reload()}>Tải lại báo cáo</button>}
-      {managerRole && !readOnly && capabilities.processCode === "GC" && String(report.operation_mode).toUpperCase() === "MACHINE" && gcGroupId && Number(report.worker_id) > 0 && <GcGroupEditPanel key={String(report.worker_id)+":"+gcGroupId+":"+source} workerId={Number(report.worker_id)} requestId={gcGroupId} source={source} disabled={saving || groupSaved} onBusy={setGroupBusy} onSaved={()=>{setGroupSaved(true);setError("Đã lưu riêng giờ công nhóm. Tải lại báo cáo trước khi lưu thay đổi khác.");}}/>}
       {managerRoute && source === "approved" && !readOnly && <section className="worker-form-card" style={{ marginBottom: 12 }}>
         <label htmlFor="approved-change-reason" className="worker-field-label">Lý do chỉnh sửa báo cáo đã duyệt (bắt buộc)</label>
         <textarea id="approved-change-reason" className="worker-text-input" value={changeReason} onChange={(event) => setChangeReason(event.target.value)} maxLength={500} rows={3} required disabled={saving} />
@@ -507,7 +500,7 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       {!report.process_code || report.process_code !== "CVK" ? <ProcessQualitySection form={form} activeNgOptions={editNgOptions as any} selectedNg={selectedNg} showNg={showNg} setShowNg={setShowNg} usesMultiMachineLines={usesMultiMachineLines} operationMode={operationMode} formatIntegerDisplay={formatIntegerDisplay} onTtOkChange={onTtOkChange} onNumberBlur={onNumberBlur} onToggleNg={toggleNg} onNgValue={updateNg} onOtherNgName={(value) => setForm((prev) => ({ ...prev, otherNgName: value }))} /> : null}
       {(!usesMultiMachineLines || (source === "pending" && capabilities.processCode === "MAI" && operationMode === "MACHINE")) && <ProcessTimeDeductionSection processCode={String(report?.process_code || (Number(report?.process_id) === 4 ? "K1" : ""))} form={form} setForm={setForm} deductions={deductions} activeDeductionOptions={editDeductionOptions as any} selectedDeduction={selectedDeduction} showDeduction={showDeduction} setShowDeduction={setShowDeduction} onToggleDeduction={toggleDeduction} onUpdateDeduction={updateDeduction} onNormalizeDeduction={normalizeDeduction} onWarning={warning} onOtherDeductionName={(value) => setForm((prev) => ({ ...prev, otherDeductionName: value }))} />}
       </fieldset>
-      {!readOnly && <div className="worker-action-group"><div className="worker-action-copy"><strong>{saving ? "Đang lưu thay đổi" : "Sẵn sàng lưu báo cáo"}</strong><span>{saving ? "Vui lòng chờ..." : managerRoute ? "Quản lý/Tổ trưởng có thể sửa báo cáo bất cứ lúc nào." : WORKER_EDIT_TIME_LIMIT_ENABLED ? `Còn ${timeText} để sửa báo cáo.` : "Có thể sửa báo cáo không giới hạn thời gian khi còn chờ xử lý."}</span></div><div className="worker-action-buttons"><button type="button" className="worker-reset-button" onClick={() => navigate(-1)} disabled={saving}>Hủy</button><button type="button" className="worker-floating-save" onClick={() => void save()} disabled={saving || groupSaved || groupBusy || (!managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0)}>{saving ? "Đang lưu..." : !managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0 ? "Hết thời gian sửa" : "Lưu thay đổi"}</button></div></div>}
+      {!readOnly && <div className="worker-action-group"><div className="worker-action-copy"><strong>{saving ? "Đang lưu thay đổi" : "Sẵn sàng lưu báo cáo"}</strong><span>{saving ? "Vui lòng chờ..." : managerRoute ? "Quản lý/Tổ trưởng có thể sửa báo cáo bất cứ lúc nào." : WORKER_EDIT_TIME_LIMIT_ENABLED ? `Còn ${timeText} để sửa báo cáo.` : "Có thể sửa báo cáo không giới hạn thời gian khi còn chờ xử lý."}</span></div><div className="worker-action-buttons"><button type="button" className="worker-reset-button" onClick={() => navigate(-1)} disabled={saving}>Hủy</button><button type="button" className="worker-floating-save" onClick={() => void save()} disabled={saving || (!managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0)}>{saving ? "Đang lưu..." : !managerRoute && WORKER_EDIT_TIME_LIMIT_ENABLED && remaining <= 0 ? "Hết thời gian sửa" : "Lưu thay đổi"}</button></div></div>}
     </main>
   </div>;
 }
