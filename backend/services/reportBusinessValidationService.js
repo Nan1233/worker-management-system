@@ -11,7 +11,7 @@ const normalizeText = (value) => String(value ?? "").trim();
 const uniquePositiveIds = (items, key) => [...new Set((Array.isArray(items) ? items : []).map((item) => Number(item?.[key])).filter((id) => Number.isInteger(id) && id > 0))];
 const ZERO_STANDARD_GC_LONG_MANUAL_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
-const createMasterDataValidator = ({ query = defaultQuery, standardResolver = { resolveStandard } } = {}) => async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, xlbvNonProduct = false}) => {
+const createMasterDataValidator = ({ query = defaultQuery, standardResolver = { resolveStandard } } = {}) => async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, xlbvNonProduct = false, historicalManualReport = null}) => {
     const errors = {};
     const normalizedMachineNo = normalizeText(machineNo);
     const normalizedProductName = normalizeText(productName);
@@ -120,7 +120,20 @@ const createMasterDataValidator = ({ query = defaultQuery, standardResolver = { 
         productCode = products[0].product_code;
         const isGcLongManualZeroStandard = processCode === "GC" && normalizedOperationMode === "MANUAL" && !normalizedMachineNo && ZERO_STANDARD_GC_LONG_MANUAL_CODES.has(String(productCode || "").trim().toUpperCase());
 
-        if (isGcLongManualZeroStandard) {
+        const historical = historicalManualReport;
+        const preserveGcManual = processCode === "GC" && normalizedOperationMode === "MANUAL" && !normalizedMachineNo
+            && historical && Number(historical.process_id) === Number(processId)
+            && normalizeText(historical.operation_mode).toUpperCase() === "MANUAL"
+            && normalizeText(historical.product_name) === normalizedProductName
+            && String(historical.work_date || "").slice(0,10) === String(workDate || "").slice(0,10)
+            && gcWorkTypeFromOperationType(historical.operation_type) === gcWorkTypeFromOperationType(operationType);
+        if (preserveGcManual) {
+            productCode = historical.product_name;
+            standardOutput = historical.standard_output;
+            standardVersionId = historical.standard_version_id;
+            machineStandardId = historical.machine_standard_id;
+            productStandardId = Number(products[0].id) || null;
+        } else if (isGcLongManualZeroStandard) {
             standardOutput = 0;
             standardVersionId = null;
             machineStandardId = null;

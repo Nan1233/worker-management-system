@@ -92,6 +92,10 @@ export function validateMachineLines(args: {
     const machineCode = line.machineCode.trim();
     const productCode = line.productCode.trim();
     const machineLabel = machineCode ? `Máy ${machineCode}` : `Máy ${lineIndex + 1}`;
+    if (String(args.processCode || "").trim().toUpperCase() === "GC") {
+      if (line.standardLoading) return `${machineLabel}: vui lòng chờ tải định mức`;
+      if (line.standardError || !Number.isFinite(Number(line.standardOutputPerHour)) || Number(line.standardOutputPerHour) <= 0) return `${machineLabel}: thiếu định mức hợp lệ`;
+    }
     const manualWithoutMachine = !machineCode && !!productCode && !!args.isProductValid && args.isProductValid("", productCode);
 
     // Mirror the backend machine-line quantity and time invariants. This is

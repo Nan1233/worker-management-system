@@ -311,7 +311,13 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
             // there is only one line and no split. Resolve the matching line
             // breakdown instead of the possibly empty/stale legacy parent array.
             const reportDefects = selectReportDefects(machineLines, defectsInput);
-            const resolved = await resolveMasterDetails(data.process_id, reportDefects, deductionsInput, executor);
+            const gcSingleMachine = gcWorkerGroup && reportMachineLines.length === 1 ? reportMachineLines[0] : null;
+            if (gcSingleMachine) {
+                data.total_time = gcSingleMachine.machine_time_hours;
+                data.actual_time = gcSingleMachine.actual_time_hours;
+                data.deduction_time = gcSingleMachine.deduction_time_hours;
+            }
+            const resolved = await resolveMasterDetails(data.process_id, reportDefects, gcSingleMachine ? gcSingleMachine.deductions : deductionsInput, executor);
             defects = resolved.defects;
             deductions = resolved.deductions;
             validateChildTotals(data, defects, deductions);

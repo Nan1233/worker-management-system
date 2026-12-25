@@ -153,6 +153,23 @@ function enrichMachineLines(lines, processId) {
 // and năng suất = 0% while the detail shows real figures.
 function deriveMachineKpiFields(row, machineLines) {
     const lines = Array.isArray(machineLines) ? machineLines : [];
+    if (lines.length && (Number(row.process_id) === 1 || String(row.process_code || "").trim().toUpperCase() === "GC")) {
+        const sum = key => {
+            const values = lines.map(line => line[key]);
+            return values.every(value => value != null && String(value).trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0)
+                ? values.reduce((total, value) => total + Number(value), 0) : null;
+        };
+        const actual = sum("actual_time_hours");
+        const target = sum("maximum_output");
+        return {
+            actual_time: actual,
+            total_time: sum("machine_time_hours"),
+            deduction_time: sum("deduction_time_hours"),
+            tt_dinh_muc: target,
+            standard_output: row.standard_output,
+            standard_missing_lines: lines.filter(line => !(Number(line.standard_output) > 0)).length
+        };
+    }
     // Accumulate each metric in its original line order, with the same
     // per-line coercion and rounding semantics, in one traversal.
     let machineLineTime = 0;

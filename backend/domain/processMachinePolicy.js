@@ -4,7 +4,8 @@ const MAX_MAI_MACHINES_PER_WORKER = 10;
 const getMaxMachinesPerWorker = (code) => {
   const c = String(code || "").trim().toUpperCase();
   if (c === "MAI") return MAX_MAI_MACHINES_PER_WORKER;
-  if (c === "CAN" || c === "GC") return MAX_MACHINES_PER_WORKER;
+  if (c === "GC") return null;
+  if (c === "CAN") return MAX_MACHINES_PER_WORKER;
   if (["DO", "EP", "K1", "K2"].includes(c)) return 1;
   if (["XLBV", "SX3", "CVK"].includes(c)) return 0;
   return MAX_MACHINES_PER_WORKER;
@@ -46,7 +47,7 @@ const CODE_BY_ID = new Map(Object.entries(PROCESS_IDS).map(([code, id]) => [Numb
  * - Mài: có thể ghi tối đa 10 dòng máy-sản phẩm; Cán tối đa 4 máy.
  * - Đo: tối đa 1 máy, có thể tra định mức theo sản phẩm khi không chọn máy.
  * - Ép: đúng 1 công nhân / 1 máy cho mỗi báo cáo.
- * - GC: manual hoặc smart-machine, tối đa 4 máy/công nhân; mỗi máy chỉ một công nhân trong cùng ngày/ca.
+ * - GC: manual hoặc smart-machine, không giới hạn số máy/công nhân hoặc số công nhân/máy.
  * - K1/K2: manual hoặc 1 máy.
  * - XLBV/SX3/CVK: không dùng máy sản xuất.
  */
@@ -66,7 +67,7 @@ const getProcessMachinePolicy = (processId) => {
     return { code, mode: "MULTI_MACHINE_REQUIRED", minMachines: 1, maxMachines: 1 };
   }
   if (code === "GC") {
-    return { code, mode: "MANUAL_OR_SMART_MACHINE", minMachines: 0, maxMachines: MAX_MACHINES_PER_WORKER };
+    return { code, mode: "MANUAL_OR_SMART_MACHINE", minMachines: 0, maxMachines: null };
   }
   if (["K1", "K2"].includes(code)) {
     return { code, mode: "MANUAL_OR_SINGLE_MACHINE", minMachines: 0, maxMachines: 1 };

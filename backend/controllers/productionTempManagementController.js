@@ -307,6 +307,25 @@ exports.updateTempReport = async (req, res) => {
             validation.normalized.standard_output = current.standard_output;
             validation.valid = Object.keys(validation.errors).length === 0;
         }
+        // Only the existing GC LONG special-work exception may retain a zero/null
+        // historical rate here; ordinary missing standards remain blocked.
+        const gcSpecialCode = String(current.product_name || "").trim().toUpperCase();
+        const gcSpecialHistorical = getProcessMachinePolicy(current.process_id).code === "GC"
+            && ["XUATNHAP", "KTCD", "TAIPP"].includes(gcSpecialCode)
+            && String(current.operation_mode || "").trim().toUpperCase() === "MANUAL"
+            && String(payload.operation_mode || "").trim().toUpperCase() === "MANUAL"
+            && !String(payload.machine_no || "").trim()
+            && String(payload.product_name || "").trim().toUpperCase() === gcSpecialCode
+            && String(current.work_date || "").slice(0,10) === String(payload.work_date || "").slice(0,10)
+            && gcWorkTypeFromOperationType(current.operation_type) === gcWorkTypeLabel("LONG")
+            && gcWorkTypeFromOperationType(payload.operation_type) === gcWorkTypeLabel("LONG")
+            && (current.standard_output == null || Number(current.standard_output) === 0)
+            && (payload.standard_output == null || Number(payload.standard_output) === 0);
+        if (gcSpecialHistorical) {
+            delete validation.errors.standard_output;
+            validation.normalized.standard_output = current.standard_output;
+            validation.valid = Object.keys(validation.errors).length === 0;
+        }
         if (!validation.valid) return sendValidationError(res, "Dữ liệu báo cáo không hợp lệ", validation.errors);
         const operationType = String(req.body?.operation_type || payload?.operation_type || "").trim().toUpperCase() || null;
         const operationMode = String(req.body?.operation_mode || req.body?.execution_method || payload?.operation_mode || "").trim().toUpperCase() || null;
@@ -326,10 +345,11 @@ exports.updateTempReport = async (req, res) => {
             machineLines: rawMachineLines,
             operationType,
             operationMode: operationMode || (rawMachineLines.length ? "MACHINE" : "MANUAL"),
-            maxMachines: machinePolicy.maxMachines || 4,
+            maxMachines: machinePolicy.code === "GC" ? null : (machinePolicy.maxMachines || 4),
             workDate: payload.work_date,
             report: { ...current, ...payload, ...validation.normalized },
-            historicalMachineLines: machinePolicy.code === "MAI" ? (current.machine_lines || []) : []
+            historicalMachineLines: ["GC", "MAI"].includes(machinePolicy.code) ? (current.machine_lines || []) : [],
+            historicalWorkDate: current.work_date
         });
         if (!machineValidation.valid) {
             return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
@@ -372,6 +392,8 @@ exports.updateTempReport = async (req, res) => {
             operationType: validation.normalized.operation_type ?? payload.operation_type,
             workDate: payload.work_date,
             reuseValidatedMachine,
+            operationMode,
+            historicalManualReport: machinePolicy.code === "GC" ? current : null,
             knownProcessCode: current.process_code || null,
             // Existing manager-scoped reports remain editable even if the worker's assignment
             // changed after submission; report ownership and manager process scope were checked above.
