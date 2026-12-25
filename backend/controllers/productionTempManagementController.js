@@ -317,8 +317,8 @@ exports.updateTempReport = async (req, res) => {
             && !String(payload.machine_no || "").trim()
             && String(payload.product_name || "").trim().toUpperCase() === gcSpecialCode
             && String(current.work_date || "").slice(0,10) === String(payload.work_date || "").slice(0,10)
-            && gcWorkTypeFromOperationType(current.operation_type) === "LONG"
-            && gcWorkTypeFromOperationType(payload.operation_type) === "LONG"
+            && gcWorkTypeFromOperationType(current.operation_type) === gcWorkTypeLabel("LONG")
+            && gcWorkTypeFromOperationType(payload.operation_type) === gcWorkTypeLabel("LONG")
             && (current.standard_output == null || Number(current.standard_output) === 0)
             && (payload.standard_output == null || Number(payload.standard_output) === 0);
         if (gcSpecialHistorical) {
