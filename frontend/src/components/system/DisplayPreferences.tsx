@@ -6,7 +6,9 @@ type Sidebar = "auto" | "full" | "mini";
 type Preferences = { font: number; density: Density; sidebar: Sidebar };
 const key = "ktc.display.v1";
 const defaults: Preferences = { font: 13, density: "compact", sidebar: "auto" };
+let current: Preferences | undefined;
 function read(): Preferences {
+    if (current) return current;
     try {
         const p = JSON.parse(localStorage.getItem(key) || "{}");
         return {
@@ -20,6 +22,7 @@ function resolveSidebar(mode: Sidebar) {
     return mode === "mini" || (mode === "auto" && window.matchMedia("(min-width: 768px) and (max-width: 1023px)").matches);
 }
 function save(prefs: Preferences) {
+    current = prefs;
     try { localStorage.setItem(key, JSON.stringify(prefs)); } catch { /* storage unavailable */ }
     window.dispatchEvent(new CustomEvent<Preferences>("ktc-display-change", { detail: prefs }));
 }
