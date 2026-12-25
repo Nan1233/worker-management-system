@@ -11,10 +11,10 @@ const { machineEventDeductionSnapshot, addPhysicalMachineEventsMetadata } = crea
 test("physical deduction is unknown without authoritative event total; worker deductions never substitute", () => {
   assert.deepEqual(machineEventDeductionSnapshot({}), {hours:null,detailsJson:null,status:"PHYSICAL_DEDUCTION_UNKNOWN"});
   assert.equal(machineEventDeductionSnapshot({deduction_time_hours:0.5}).status,"PHYSICAL_DEDUCTION_UNKNOWN");
-  assert.equal(machineEventDeductionSnapshot({physical_deduction_hours:0}).status,"NO_DEDUCTION_RECORDED");
+  assert.equal(machineEventDeductionSnapshot({machine_time_hours:2,physical_deduction_hours:0}).status,"NO_DEDUCTION_RECORDED");
 });
 test("authoritative machine deduction total is recorded independently", () => {
-  const snapshot=machineEventDeductionSnapshot({physical_deduction_hours:0.25});
+  const snapshot=machineEventDeductionSnapshot({machine_time_hours:2,physical_deduction_hours:0.25});
   assert.deepEqual(snapshot,{hours:0.25,detailsJson:null,status:"TOTAL_ONLY_NO_BREAKDOWN"});
 });
 
@@ -34,7 +34,7 @@ test("metadata emits one row per physical event regardless of participant lines"
       { machine_event_id: 55, deduction_time_hours: 0.5 },
       { machine_event_id: 55, deduction_time_hours: 0.5 },
     ] }],
-    physicalMachineEvents: [{ id: 55, machine_code: "C2556", physical_ok_quantity: 100, machine_time_hours: 2, physical_deduction_hours: 0.5 }, { id: 55, machine_code: "C2556" }],
+    physicalMachineEvents: [{ id: 55, status: "approved", machine_code: "C2556", physical_ok_quantity: 100, machine_time_hours: 2, physical_deduction_hours: 0.5 }, { id: 55, status: "approved", machine_code: "C2556" }],
   };
   const sheet = addPhysicalMachineEventsMetadata(workbook, data);
   assert.equal(sheet.state, "veryHidden");
@@ -45,6 +45,7 @@ test("metadata emits one row per physical event regardless of participant lines"
 });
 
 test("physical deduction cannot exceed known machine duration", () => {
+  assert.equal(machineEventDeductionSnapshot({physical_deduction_hours:0}).hours,null);
   assert.equal(machineEventDeductionSnapshot({machine_time_hours:2,physical_deduction_hours:3}).status,"PHYSICAL_DEDUCTION_UNKNOWN");
   assert.equal(machineEventDeductionSnapshot({machine_time_hours:-1,physical_deduction_hours:0}).hours,null);
   assert.equal(machineEventDeductionSnapshot({machine_time_hours:2,physical_deduction_hours:2}).hours,2);
