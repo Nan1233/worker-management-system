@@ -1,3 +1,4 @@
+import DisplayPreferences, { useDisplaySidebar } from "../components/system/DisplayPreferences";
 import { useEffect, useState } from "react";
 import { BarChart3, Boxes, ClipboardCheck, Cog, Download, Factory, FileWarning, History, LayoutDashboard, Menu, MoreHorizontal, ShieldCheck, Timer, UserRound, Users, Bell, X, Layers3, CircleGauge } from "lucide-react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -32,7 +33,7 @@ export default function AdminLayout(){
  const {unreadCount}=useNotificationBadge(can("NOTIFICATION_VIEW"));
  const user=getStoredUser();
  const roleLabel=user?.is_super_admin?"Super Admin":ADMIN_LABEL;
- const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
+ const [sidebarCollapsed,setSidebarCollapsed]=useDisplaySidebar();
  const [mobileMoreOpen,setMobileMoreOpen]=useState(false),[mobileSidebarOpen,setMobileSidebarOpen]=useState(false);
  // Master Control Center is Super Admin only; the backend enforces it, the menu only mirrors it.
  const visible=items.filter(item=>can(item.permission)&&(item.path!=="master-control"||user?.is_super_admin===true));
@@ -63,7 +64,7 @@ export default function AdminLayout(){
   <section className="admin-main">
    <header className="admin-header">
     <div className="admin-header-left"><button type="button" className="admin-sidebar-toggle" aria-label={sidebarCollapsed?"Mở rộng sidebar":"Thu gọn sidebar"} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><Menu size={18}/></button><button className="admin-mobile-menu" type="button" aria-label="Mở menu" onClick={()=>setMobileSidebarOpen(true)}><Menu size={20}/></button><div className="admin-header-title"><strong>KTC Production Control</strong><span>ADMIN CONSOLE</span></div></div>
-    <div className="admin-header-actions">{can("NOTIFICATION_VIEW")&&<button className="admin-notification" type="button" aria-label="Thông báo" onClick={()=>go("notifications")}><Bell size={19}/>{unreadCount>0&&<b>{unreadCount>9?"9+":unreadCount}</b>}</button>}<button className="admin-user" type="button" onClick={()=>go("profile")}><span className="admin-user-avatar">{avatarText}</span><span className="admin-user-copy"><strong>{displayName}</strong><small>{roleLabel}</small></span></button></div>
+    <div className="admin-header-actions"><DisplayPreferences />{can("NOTIFICATION_VIEW")&&<button className="admin-notification" type="button" aria-label="Thông báo" onClick={()=>go("notifications")}><Bell size={19}/>{unreadCount>0&&<b>{unreadCount>9?"9+":unreadCount}</b>}</button>}<button className="admin-user" type="button" onClick={()=>go("profile")}><span className="admin-user-avatar">{avatarText}</span><span className="admin-user-copy"><strong>{displayName}</strong><small>{roleLabel}</small></span></button></div>
    </header>
    <main className="admin-content"><Outlet/></main>
   </section>
