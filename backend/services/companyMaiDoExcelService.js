@@ -473,6 +473,29 @@ async function buildMaiDoCompanyWorkbook(value) {
     row.getCell(10).numFmt = '0.00%';
   }
   workerSheet.views = [{ state: 'frozen', ySplit: 1 }];
+  const workerSummary = workbook.addWorksheet('Tổng hợp KH CN Mài');
+  workerSummary.addRow(['Kỳ', 'Số báo cáo', 'KH công nhân', 'TT', 'TT/KH']);
+  const groups = new Map();
+  const accumulate = (key, plan, output) => {
+    const group = groups.get(key) || { count: 0, plan: 0, output: 0 };
+    group.count += 1;
+    group.plan = group.plan === null || plan === null ? null : group.plan + plan;
+    group.output = group.output === null || output === null ? null : group.output + output;
+    groups.set(key, group);
+  };
+  workerSheet.eachRow((row, index) => {
+    if (index === 1) return;
+    const plan = asNumber(row.getCell(8).value);
+    const output = asNumber(row.getCell(9).value);
+    accumulate(String(row.getCell(1).value), plan, output);
+    accumulate(yearMonth, plan, output);
+  });
+  for (const [key, group] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    const row = workerSummary.addRow([key, group.count, group.plan, group.output,
+      group.plan > 0 && group.output !== null ? group.output / group.plan : null]);
+    row.getCell(5).numFmt = '0.00%';
+  }
+  workerSummary.views = [{ state: 'frozen', ySplit: 1 }];
   fillDoSheet(doSheet, doReports, yearMonth);
 
   workbook.calcProperties.fullCalcOnLoad = true;
