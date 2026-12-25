@@ -348,7 +348,8 @@ exports.updateTempReport = async (req, res) => {
             maxMachines: machinePolicy.code === "GC" ? null : (machinePolicy.maxMachines || 4),
             workDate: payload.work_date,
             report: { ...current, ...payload, ...validation.normalized },
-            historicalMachineLines: machinePolicy.code === "MAI" ? (current.machine_lines || []) : []
+            historicalMachineLines: ["GC", "MAI"].includes(machinePolicy.code) ? (current.machine_lines || []) : [],
+            historicalWorkDate: current.work_date
         });
         if (!machineValidation.valid) {
             return sendValidationError(res, "Thông tin máy hoặc thời gian máy không hợp lệ", machineValidation.errors);
