@@ -867,6 +867,39 @@ function guardMaiDailySnapshot(workbook) {
   });
 }
 
+function guardMaiMonthlySnapshot(workbook, reports) {
+  const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
+  if (!sheet) return;
+  const mixed = new Set(reports.map(report => String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' ? 'MACHINE' : 'WORKER')).size > 1;
+  sheet.eachRow({ includeEmpty: false }, (row, index) => {
+    if (index < 5) return;
+    const daily = [];
+    for (let col = 10; col <= row.cellCount; col += 5) {
+      const formula = row.getCell(col + 1).formula || '';
+      if (!formula.includes('$AG$')) continue;
+      daily.push([row.getCell(col).address, row.getCell(col + 1).address, row.getCell(col + 2).address]);
+      if (mixed) for (const c of [col - 1, col, col + 1, col + 3]) {
+        const cell = row.getCell(c);
+        if (cell.formula) cell.value = { formula: 'IF(TRUE,"",'+cell.formula.replace(/^\+/,'')+')', result: '' };
+      }
+    }
+    if (!daily.length) return;
+    for (const [column, offset] of [[5,0],[6,1],[7,2]]) {
+      const cell = row.getCell(column);
+      if (!cell.formula) continue;
+      const refs = daily.map(d => d[offset]);
+      const missing = daily.map(d => 'AND(ISNUMBER('+d[2]+'),NOT(ISNUMBER('+d[offset]+')))').join(',');
+      cell.value = { formula: mixed && offset < 2 ? 'IF(TRUE,"",0)' : 'IF(OR(COUNT('+refs.join(',')+')=0,'+missing+'),"",SUM('+refs.join(',')+'))', result: '' };
+    }
+    for (const [column, denominator] of [[4,'E'],[8,'F']]) {
+      const cell = row.getCell(column);
+      if (!cell.formula) continue;
+      const den = denominator+index, num = 'G'+index;
+      cell.value = { formula: 'IF(AND(ISNUMBER('+num+'),ISNUMBER('+den+'),'+den+'>0),'+num+'/'+den+',"")', result: '' };
+    }
+  });
+}
+
 function guardMaiLinkedSummary(workbook) {
   const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
   if (!sheet) return;
@@ -1121,7 +1154,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
-    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiDailySnapshot(workbook); guardMaiLinkedSummary(workbook); guardMaiMixedBasis(workbook, reports); labelMaiLegacySummary(workbook); }
+    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiDailySnapshot(workbook); guardMaiMonthlySnapshot(workbook, reports); guardMaiLinkedSummary(workbook); guardMaiMixedBasis(workbook, reports); labelMaiLegacySummary(workbook); }
     const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
       const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
