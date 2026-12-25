@@ -11,7 +11,7 @@ const normalizeText = (value) => String(value ?? "").trim();
 const uniquePositiveIds = (items, key) => [...new Set((Array.isArray(items) ? items : []).map((item) => Number(item?.[key])).filter((id) => Number.isInteger(id) && id > 0))];
 const ZERO_STANDARD_GC_LONG_MANUAL_CODES = new Set(["XUATNHAP", "KTCD", "TAIPP"]);
 
-const createMasterDataValidator = ({ query = defaultQuery, standardResolver = { resolveStandard } } = {}) => async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false}) => {
+const createMasterDataValidator = ({ query = defaultQuery, standardResolver = { resolveStandard } } = {}) => async ({ workerId, processId, machineNo, productName, defects = [], deductions = [], ttOk, actualOutput, skipActualOutputValidation = false, allowEmptyMachine = false, operationMode = null, operationType = null, workDate, workType = null, nonProductWork = false , reuseValidatedMachine = null, knownProcessCode = null, skipWorkerProcessAssignment = false, xlbvNonProduct = false}) => {
     const errors = {};
     const normalizedMachineNo = normalizeText(machineNo);
     const normalizedProductName = normalizeText(productName);
@@ -61,7 +61,7 @@ const createMasterDataValidator = ({ query = defaultQuery, standardResolver = { 
     // resolver independent from optional/legacy process_code values in the DB row.
     const isMaiProcess = Number(processId) === 2 || processCode === "MAI";
     const isStandaloneNonProductProcess = Number(processId) === 60006 || Number(processId) === 30002 || processCode === "CVK";
-    const isNonProductWork = isStandaloneNonProductProcess || nonProductWork === true;
+    const isNonProductWork = isStandaloneNonProductProcess || nonProductWork === true || (processCode === 'XLBV' && xlbvNonProduct === true);
     const canonicalDefectsById = new Map(validDefectRows.map((row) => [Number(row.id), row]));
     const authoritativeDefects = (defects || []).map((item) => ({ ...item, defect_code: canonicalDefectsById.get(Number(item?.defect_type_id))?.defect_code || null, defect_name: canonicalDefectsById.get(Number(item?.defect_type_id))?.defect_name || null }));
 

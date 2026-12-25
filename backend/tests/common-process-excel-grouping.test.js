@@ -31,3 +31,23 @@ test('catalogs prioritize machine deductions and preserve legacy ID deduplicatio
   assert.deepEqual(processDeductions.map(x => x.deduction_type_id), [1, 2]);
   assert.equal(processDefects[0].defect_type_id, 3);
 });
+
+test('process-code routing wins over ambiguous display names', () => {
+  const reports = [
+    { process_code: 'GC', process_name: 'Máy tự động', id: 1 },
+    { process_code: 'K2', process_name: 'Kiểm tra', id: 2 },
+    { process_code: 'SX3', process_name: 'Phân xưởng 3', id: 3 }
+  ];
+  const grouped = groupReportsByProcessSheet(reports);
+  assert.deepEqual(grouped.get('Cắt lồng'), [reports[0]]);
+  assert.deepEqual(grouped.get('TT Kiểm 2'), [reports[1]]);
+  assert.deepEqual(grouped.get('SẢN XUẤT 3'), [reports[2]]);
+});
+
+test('CAN defect header catalogue follows the same merged source as Excel rows', () => {
+  const report = { process_code: 'CAN', tt_ng: 2, defects: [],
+    machineLines: [{ defects: [{ defect_type_id: 7, defect_name: 'NG 7', quantity: 2 }] }]
+  };
+  const result = getProcessDetailTypes([report]);
+  assert.ok(result.processDefects.some(item => Number(item.defect_type_id) === 7));
+});

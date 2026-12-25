@@ -106,7 +106,18 @@ async function cleanupMisplacedCompanyFiles(root, date, writeLog = async () => {
       const misplacedPath = path.join(folder, entry.name);
       const correctPath = path.join(monthFolder, entry.name);
       try {
-        await fs.access(correctPath);
+        const [sourceBefore, targetBefore] = await Promise.all([fs.lstat(misplacedPath), fs.lstat(correctPath)]);
+        if (!sourceBefore.isFile() || !targetBefore.isFile() || sourceBefore.size !== targetBefore.size) {
+          await writeLog('WARN', 'MISPLACED_AB_KEPT_DIFFERENT_CONTENT', { misplacedPath, correctPath });
+          continue;
+        }
+        const [sourceBytes, targetBytes] = await Promise.all([fs.readFile(misplacedPath), fs.readFile(correctPath)]);
+        const [sourceAfter, targetAfter] = await Promise.all([fs.lstat(misplacedPath), fs.lstat(correctPath)]);
+        const unchanged = (before, after) => after.isFile() && before.size === after.size && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs && before.ino === after.ino && before.dev === after.dev;
+        if (!sourceBytes.equals(targetBytes) || !unchanged(sourceBefore, sourceAfter) || !unchanged(targetBefore, targetAfter)) {
+          await writeLog('WARN', 'MISPLACED_AB_KEPT_DIFFERENT_CONTENT', { misplacedPath, correctPath });
+          continue;
+        }
         await fs.rm(misplacedPath, { force: true });
         await writeLog('INFO', 'MISPLACED_AB_REMOVED', { misplacedPath, correctPath });
       } catch {

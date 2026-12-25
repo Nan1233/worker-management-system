@@ -2,6 +2,9 @@
 
 const db = require('../config/db');
 const { buildSx3MonthlySummaries } = require('../services/sx3MonthlySummary');
+const { buildMaiDoMonthlySummaries } = require('../services/maiDoMonthlySummary');
+const { buildGcMonthlyScoreSummaries, buildGcMachineMonthlySummaries } = require('../services/gcMonthlyScoreSummary');
+const { loadGcMonthlyMachineAccounting, gcMonthlyWorkerProjection } = require('../services/gcMonthlyAccountingData');
 const { getActorProcessScope, scopeSql } = require('../services/processAuthorizationService');
 
 const clampInt = (value, fallback, min, max) => {
@@ -91,7 +94,8 @@ exports.getApprovedReports = async (req, res) => {
         return res.status(400).json({ success: false, code: 'INVALID_DATE_RANGE', message: 'Chỉ tổng hợp tối đa 31 ngày' });
       }
       const [rows] = await db.promise().query(
-        `SELECT pr.*, w.worker_code, p.process_code, pr.actual_time AS sx3_saved_actual_time, pr.standard_output AS sx3_saved_standard_output,
+        `SELECT pr.*, DATE_FORMAT(pr.work_date,'%Y-%m-%d') AS work_date, w.worker_code, p.process_code, pr.actual_time AS sx3_saved_actual_time, pr.standard_output AS sx3_saved_standard_output,
+              ${gcMonthlyWorkerProjection('pr')},
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
@@ -131,9 +135,18 @@ exports.getApprovedReports = async (req, res) => {
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
          LEFT JOIN processes p ON pr.process_id=p.id
+         LEFT JOIN gc_worker_report_groups g ON UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND g.worker_id=pr.worker_id AND g.process_id=pr.process_id AND g.work_date=pr.work_date AND g.shift=pr.shift AND g.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
          WHERE ${whereSql}`, params);
+      const savedRows = rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }));
+      const maiDoSummaries = buildMaiDoMonthlySummaries(savedRows);
+      const {gcMachineReports, machineEventsById} = await loadGcMonthlyMachineAccounting(db, savedRows);
+      const gcWorkerSummaries = buildGcMonthlyScoreSummaries(savedRows);
+      const gcMachineSummaries = buildGcMachineMonthlySummaries(gcMachineReports, machineEventsById);
       const totals = new Map();
       for (const report of rows) {
+        // GC worker attendance and completion are authoritative in gcWorkerSummaries;
+        // do not use the legacy machine-line-adjusted report hours in this aggregate.
+        if (['MAI', 'DO', 'GC'].includes(String(report.process_code || '').trim().toUpperCase())) continue;
         const code = String(report.worker_code || '').trim();
         const hours = Number(report.actual_time ?? report.actual_hours ?? 0);
         if (!code || !Number.isFinite(hours) || hours <= 0) continue;
@@ -150,8 +163,45 @@ exports.getApprovedReports = async (req, res) => {
         total.hours += hours;
         totals.set(code, total);
       }
-      return res.json({ success: true, common_process_monthly_summary: buildSx3MonthlySummaries(rows.map(row => ({ ...row, actual_time: row.sx3_saved_actual_time, standard_output: row.sx3_saved_standard_output }))), data: Array.from(totals, ([worker_code, total]) => ({
-        worker_code, percent: total.weighted / total.hours, hours: total.hours
+      // Keep the existing cross-process hours weighting; never sum unlike product quantities.
+      for (const summary of maiDoSummaries) {
+        const code = String(summary.worker_code || '').trim();
+        const hours = summary.actual_time;
+        const percent = summary.percent;
+        if (!code) continue;
+        const total = totals.get(code) || { weighted: 0, hours: 0 };
+        if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(percent) || percent < 0) {
+          total.incomplete = true;
+          if (Number.isFinite(hours) && hours > 0) total.hours += hours;
+          totals.set(code, total);
+          continue;
+        }
+        if (hours === 0) continue;
+        total.weighted += percent * hours;
+        total.hours += hours;
+        totals.set(code, total);
+      }
+      // Rejoin GC once per worker/month from the independent approved worker
+      // accounting. Missing hours or productivity must not become zero percent.
+      for (const summary of gcWorkerSummaries) {
+        const code = String(summary.worker_code || '').trim();
+        if (!code) continue;
+        const hours = summary.worker_hours;
+        const percent = summary.percent;
+        const total = totals.get(code) || { weighted: 0, hours: 0 };
+        if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(percent) || percent < 0) {
+          total.incomplete = true;
+          if (Number.isFinite(hours) && hours > 0) total.hours += hours;
+          totals.set(code, total);
+          continue;
+        }
+        if (hours === 0) continue;
+        total.weighted += percent * hours;
+        total.hours += hours;
+        totals.set(code, total);
+      }
+      return res.json({ success: true, mai_do_monthly_summary: maiDoSummaries, gc_monthly_summary: gcWorkerSummaries, gc_machine_monthly_summary: gcMachineSummaries, common_process_monthly_summary: buildSx3MonthlySummaries(savedRows), data: Array.from(totals, ([worker_code, total]) => ({
+        worker_code, percent: total.incomplete || total.hours <= 0 ? null : total.weighted / total.hours, hours: total.hours, incomplete: Boolean(total.incomplete)
       })) });
     }
 
@@ -165,60 +215,62 @@ exports.getApprovedReports = async (req, res) => {
       params,
     );
 
+    if (String(req.query?.count_only ?? '') === '1' && String(req.query?.include_meta ?? '1') === '0') {
+      const total = Number(countRows[0]?.total || 0);
+      return res.json({ success: true, data: [], pagination: {
+        page, page_size: pageSize, total, total_pages: Math.max(1, Math.ceil(total / pageSize))
+      } });
+    }
+
     const [dataRows] = await db.promise().query(
-      `SELECT pr.*, p.process_name, w.worker_code, u.full_name,
+       `WITH selected AS (
+           SELECT pr.id FROM production_reports pr
+           LEFT JOIN workers w ON pr.worker_id=w.id
+           LEFT JOIN users u ON w.user_id=u.id
+           LEFT JOIN processes p ON pr.process_id=p.id
+           WHERE ${whereSql}
+           ORDER BY pr.work_date DESC, pr.id DESC
+           LIMIT ${pageSize} OFFSET ${offset}
+         ), ml_totals AS (
+           SELECT ml.report_id, COUNT(*) AS line_count,
+                  SUM(GREATEST(0,ml.machine_time_hours)) AS gross_hours,
+                  SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))) AS net_hours,
+                  SUM(GREATEST(0,COALESCE(ml.deduction_time_hours,0))) AS deduction_hours,
+                  SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))*GREATEST(0,COALESCE(ml.standard_output,0))) AS target_output
+             FROM production_report_machine_lines ml JOIN selected ON selected.id=ml.report_id
+             GROUP BY ml.report_id
+         )
+         SELECT pr.*, p.process_name, w.worker_code, u.full_name,
               COALESCE(pr.training_percent_snapshot, w.training_percent, 100) AS training_percent,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.total_time,0),(
-                  SELECT SUM(GREATEST(0,ml.machine_time_hours))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF(pr.total_time,0),ml_totals.gross_hours,0)
                 ELSE pr.total_time
               END AS total_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.actual_time,0),(
-                  SELECT SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0)))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF(pr.actual_time,0),ml_totals.net_hours,0)
                 ELSE pr.actual_time
               END AS actual_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF(pr.deduction_time,0),(
-                  SELECT SUM(GREATEST(0,COALESCE(ml.deduction_time_hours,0)))
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF(pr.deduction_time,0),ml_totals.deduction_hours,0)
                 ELSE pr.deduction_time
               END AS deduction_time,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
-                THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),(
-                  SELECT SUM(
-                    GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                    * GREATEST(0,COALESCE(ml.standard_output,0))
-                  )
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                 AND ml_totals.line_count > 0
+                THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),ml_totals.target_output,0)
                 ELSE GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))
               END AS tt_dinh_muc,
               CASE
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
-                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                 AND ml_totals.line_count > 0
                  AND COALESCE(pr.standard_output,0)=0
-                THEN COALESCE((
-                  SELECT SUM(
-                           GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))
-                           * GREATEST(0,COALESCE(ml.standard_output,0))
-                         )
-                         / NULLIF(SUM(GREATEST(0,COALESCE(ml.machine_time_hours,0)-COALESCE(ml.deduction_time_hours,0))),0)
-                    FROM production_report_machine_lines ml WHERE ml.report_id=pr.id
-                ),0)
+                THEN COALESCE((ml_totals.target_output / NULLIF(ml_totals.net_hours,0)),0)
                 ELSE pr.standard_output
               END AS standard_output,
               COALESCE((SELECT COUNT(DISTINCT d.defect_type_id)
@@ -227,21 +279,13 @@ exports.getApprovedReports = async (req, res) => {
               COALESCE((SELECT COUNT(DISTINCT md.defect_type_id)
                           FROM production_report_machine_lines ml
                           JOIN production_report_machine_defects md ON md.machine_line_id=ml.id
-                         WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS machine_ng_type_count,
-              COALESCE((SELECT COUNT(DISTINCT d.defect_type_id)
-                          FROM production_report_defects d
-                         WHERE d.report_id=pr.id AND d.quantity>0), 0)
-              + COALESCE((SELECT COUNT(DISTINCT md.defect_type_id)
-                            FROM production_report_machine_lines ml
-                            JOIN production_report_machine_defects md ON md.machine_line_id=ml.id
-                           WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS ng_defect_type_count
-         FROM production_reports pr
+                         WHERE ml.report_id=pr.id AND md.quantity>0), 0) AS machine_ng_type_count
+         FROM selected JOIN production_reports pr ON pr.id=selected.id
+         LEFT JOIN ml_totals ON ml_totals.report_id=pr.id
          LEFT JOIN workers w ON pr.worker_id=w.id
          LEFT JOIN users u ON w.user_id=u.id
          LEFT JOIN processes p ON pr.process_id=p.id
-        WHERE ${whereSql}
-        ORDER BY pr.work_date DESC, pr.id DESC
-        LIMIT ${pageSize} OFFSET ${offset}`,
+        ORDER BY pr.work_date DESC, pr.id DESC`,
       params,
     );
 
@@ -268,7 +312,7 @@ exports.getApprovedReports = async (req, res) => {
     const total = Number(countRows[0]?.total || 0);
     return res.json({
       success: true,
-      data: dataRows || [],
+      data: (dataRows || []).map(row => ({ ...row, ng_defect_type_count: Number(row.worker_ng_type_count || 0) + Number(row.machine_ng_type_count || 0) })),
       ...(processes !== undefined ? { processes } : {}),
       pagination: {
         page,

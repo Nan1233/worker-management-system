@@ -32,7 +32,7 @@ import { FRONTEND_VERSION, FRONTEND_COMMIT_SHA } from "./config/version";
 // Do not inherit the OS/browser dark-mode preference: several native controls
 // (checkboxes/selects) otherwise become dark even when the application UI is light.
 const resolvedTheme = "light";
-localStorage.setItem("ktcTheme", resolvedTheme);
+try { localStorage.setItem("ktcTheme", resolvedTheme); } catch { /* optional preference must not prevent mount */ }
 document.documentElement.dataset.theme = resolvedTheme;
 document.documentElement.style.colorScheme = resolvedTheme;
 
@@ -40,8 +40,8 @@ const isNativeCapacitor = Boolean(
     (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
 );
 
-if (/\/login\/?$/.test(window.location.pathname)) {
-    const route = window.location.hash || "#/login";
+if (/^\/(?:login|(?:worker|manager|lead|admin|admin-ops)\/profile)\/?$/.test(window.location.pathname)) {
+    const route = window.location.hash || `#${window.location.pathname.replace(/\/$/, "")}${window.location.search}`;
     window.history.replaceState(null, "", `${window.location.origin}/${route}`);
 }
 

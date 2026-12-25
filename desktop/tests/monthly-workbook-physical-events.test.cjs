@@ -53,13 +53,14 @@ test('Desktop hidden machine-event sheet stores each physical event exactly once
     physical_counted_output: 505,
     physical_total_output: 505,
     machine_time_hours: 6,
+    physical_deduction_hours: 0.5,
     maximum_output: 600,
     standard_output: 100,
     exclude_kqd_from_tt_snapshot: 1,
     status: 'approved'
   };
   _private.addPhysicalMachineEventsMetadata(workbook, {
-    physicalMachineEvents: [event, { ...event }, { ...event, id: 56, machine_time_hours: 2 }],
+    physicalMachineEvents: [event, { ...event }, { ...event, id: 56, machine_time_hours: 2, physical_deduction_hours: null }],
     reports: [
       { machineLines: [{
         machine_event_id: 55,
@@ -88,14 +89,16 @@ test('Desktop hidden machine-event sheet stores each physical event exactly once
   assert.equal(sheet.getCell('K2').value, 6);
   assert.equal(sheet.getCell('A3').value, 56);
   assert.equal(sheet.getCell('K3').value, 2);
-  // Header contract (17 columns A..Q): O=machine_deduction_hours, P=machine_deductions_json, Q=machine_deduction_status.
+  // Header contract (18 columns A..R): O=machine_deduction_hours, P=machine_deductions_json, Q=machine_deduction_status.
   assert.deepEqual(sheet.getRow(1).values.slice(15, 18), ['machine_deduction_hours', 'machine_deductions_json', 'machine_deduction_status']);
-  assert.equal(sheet.getRow(1).cellCount, 17);
+  assert.equal(sheet.getRow(1).cellCount, 18);
+  assert.equal(sheet.getCell('R1').value, 'physical_ledger_scope');
+  assert.equal(sheet.getCell('R2').value, 'UNSPECIFIED');
   assert.equal(sheet.getCell('O2').value, 0.5);
-  assert.match(sheet.getCell('P2').value, /STOP/);
-  assert.equal(sheet.getCell('Q2').value, 'RECORDED_ONCE');
+  assert.equal(sheet.getCell('P2').value, null);
+  assert.equal(sheet.getCell('Q2').value, 'TOTAL_ONLY_NO_BREAKDOWN');
   assert.equal(sheet.getCell('O3').value, null);
-  assert.equal(sheet.getCell('Q3').value, 'CONFLICTING_PARTICIPANT_LINES');
+  assert.equal(sheet.getCell('Q3').value, 'PHYSICAL_DEDUCTION_UNKNOWN');
 });
 
 test('Desktop NG metrics count KQD as ordinary NG even when a legacy KQD snapshot flag is present', () => {

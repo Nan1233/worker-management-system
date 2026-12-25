@@ -6,13 +6,15 @@ const path = require('node:path');
 
 const dbPath = require.resolve('../config/db');
 
-function buildFakeDb({ assignments = {}, batchOwner = 50, logs = [], batches = [] } = {}) {
+function buildFakeDb({ assignments = {}, batchOwner = 50, logs = [], batches = [], masterRows = [], masterAffectedRows = 1 } = {}) {
   const state = {
     getConnectionCount: 0,
     beginCount: 0,
     commitCount: 0,
     rollbackCount: 0,
     mutationSql: [],
+    masterReads: [],
+    masterUpdates: [],
     productInsertParams: null,
     nextInsertId: 100
   };
@@ -25,7 +27,12 @@ function buildFakeDb({ assignments = {}, batchOwner = 50, logs = [], batches = [
       release() {},
       async query(sql, params = []) {
         if (/^SELECT id, .* FROM (?:product_standards|defect_types|deduction_types|machines) WHERE process_id IN/i.test(sql)) {
-          return [[], []];
+          state.masterReads.push({ sql, beginCount: state.beginCount });
+          return [masterRows, []];
+        }
+        if (/^UPDATE product_standards/i.test(sql)) {
+          state.masterUpdates.push({ sql, params });
+          return [{ affectedRows: masterAffectedRows }, []];
         }
         if (/^INSERT INTO excel_sync_batches/i.test(sql)) {
           state.mutationSql.push(sql);
@@ -109,13 +116,14 @@ test('F12 preview exposes field-specific invalid numeric error before any mutati
   } finally { restore(); }
 });
 
-test('F12 apply revalidates and rejects blank required standard before opening mutation transaction', async () => {
+test('F12 apply revalidates and rejects blank required standard inside transaction before mutation', async () => {
   const {fake,state}=buildFakeDb();
   const {svc,restore}=loadService(fake);
   try {
     await assert.rejects(svc.apply(validPayload(''),{id:1,role:'admin'}),(e)=>e.statusCode===422 && e.code==='MASTER_VALIDATION_FAILED' && e.details?.invalid?.[0]?.code==='MASTER_NUMERIC_REQUIRED');
-    assert.equal(state.getConnectionCount,1, 'only preview read connection is allowed');
-    assert.equal(state.beginCount,0);
+    assert.equal(state.getConnectionCount,1, 'one transaction connection');
+    assert.equal(state.beginCount,1);
+    assert.equal(state.rollbackCount,1);
     assert.equal(state.mutationSql.length,0);
   } finally { restore(); }
 });
@@ -134,12 +142,13 @@ test('F12 apply preserves decimal standard in authoritative product_standards IN
   } finally { restore(); }
 });
 
-test('F12 blank update cannot overwrite an existing standard with zero because apply stops pre-transaction', async () => {
+test('F12 blank update cannot overwrite an existing standard with zero because apply rolls back before mutation', async () => {
   const {fake,state}=buildFakeDb();
   const {svc,restore}=loadService(fake);
   try {
     await assert.rejects(svc.apply(validPayload('   '),{id:1,role:'admin'}));
-    assert.equal(state.beginCount,0);
+    assert.equal(state.beginCount,1);
+    assert.equal(state.rollbackCount,1);
     assert.equal(state.mutationSql.length,0);
     assert.equal(state.productInsertParams,null);
   } finally { restore(); }
@@ -288,3 +297,48 @@ test('F12 detail permits valid owned history and rejects an empty batch for mana
     } finally { restore(); }
   }
 });
+
+test('F12 apply reads master rows under lock inside the same transaction', async () => {
+  const {fake,state}=buildFakeDb();
+  const {svc,restore}=loadService(fake);
+  try {
+    await svc.apply(validPayload(),{id:1,role:'admin'});
+    assert.equal(state.getConnectionCount,1);
+    assert.equal(state.masterReads.length,1);
+    assert.equal(state.masterReads[0].beginCount,1);
+    assert.match(state.masterReads[0].sql,/FOR UPDATE$/);
+    assert.equal(state.commitCount,1);
+  } finally { restore(); }
+});
+
+test('F12 invalid workbook cannot deactivate master even with partial apply and force', async () => {
+  const {fake,state}=buildFakeDb();
+  const {svc,restore}=loadService(fake);
+  try {
+    await assert.rejects(svc.apply({...validPayload(''),rejectOnInvalid:false,allowDeactivate:true,force:true},{id:1,role:'admin'}),{code:'MASTER_VALIDATION_FAILED'});
+    assert.equal(state.rollbackCount,1);
+    assert.equal(state.commitCount,0);
+    assert.equal(state.mutationSql.length,0);
+  } finally { restore(); }
+});
+
+for (const action of ['UPDATE', 'REACTIVATE', 'DEACTIVATE']) {
+  for (const affectedRows of [0, 1]) {
+    test('FIX20 ' + action + ' scoped mutation affectedRows=' + affectedRows, async () => {
+      const masterRows = [{ id: 77, process_id: 1, product_code: action === 'DEACTIVATE' ? 'OTHER' : 'QC-1', standard_output: 500, exclude_kqd_from_tt: 0, status: action === 'REACTIVATE' ? 'inactive' : 'active' }];
+      const {fake,state}=buildFakeDb({masterRows,masterAffectedRows:affectedRows});
+      const {svc,restore}=loadService(fake);
+      try {
+        const payload={...validPayload(900),allowDeactivate:action==='DEACTIVATE',force:action==='DEACTIVATE'};
+        const run=()=>svc.apply(payload,{id:1,role:'admin'});
+        if (affectedRows===0) await assert.rejects(run(),{statusCode:409,code:'MASTER_SYNC_CONFLICT'});
+        else await run();
+        assert.equal(state.masterUpdates.length,1);
+        assert.match(state.masterUpdates[0].sql,/WHERE id = \? AND process_id = \?$/);
+        assert.deepEqual(state.masterUpdates[0].params.slice(-2),[77,1]);
+        assert.equal(state.commitCount,affectedRows);
+        assert.equal(state.rollbackCount,1-affectedRows);
+      } finally { restore(); }
+    });
+  }
+}

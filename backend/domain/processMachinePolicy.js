@@ -1,7 +1,14 @@
 // Shared limits for the multi-machine report policy and factory validation.
 const MAX_MACHINES_PER_WORKER = 4;
 const MAX_MAI_MACHINES_PER_WORKER = 10;
-const getMaxMachinesPerWorker = (code) => ["MAI", "DO", "CAN", "EP"].includes(String(code || "").trim().toUpperCase()) ? MAX_MAI_MACHINES_PER_WORKER : MAX_MACHINES_PER_WORKER;
+const getMaxMachinesPerWorker = (code) => {
+  const c = String(code || "").trim().toUpperCase();
+  if (c === "MAI") return MAX_MAI_MACHINES_PER_WORKER;
+  if (c === "CAN" || c === "GC") return MAX_MACHINES_PER_WORKER;
+  if (["DO", "EP", "K1", "K2"].includes(c)) return 1;
+  if (["XLBV", "SX3", "CVK"].includes(c)) return 0;
+  return MAX_MACHINES_PER_WORKER;
+};
 
 const PROCESS_IDS = Object.freeze({
   GC: 1,
@@ -46,11 +53,17 @@ const CODE_BY_ID = new Map(Object.entries(PROCESS_IDS).map(([code, id]) => [Numb
 const getProcessMachinePolicy = (processId) => {
   const canonicalId = normalizeProcessId(processId);
   const code = CODE_BY_ID.get(canonicalId) || "";
-  if (["MAI", "DO", "CAN"].includes(code)) {
+  if (code === "MAI") {
     return { code, mode: "MULTI_MACHINE_OPTIONAL", minMachines: 0, maxMachines: MAX_MAI_MACHINES_PER_WORKER };
   }
+  if (code === "CAN") {
+    return { code, mode: "MULTI_MACHINE_OPTIONAL", minMachines: 0, maxMachines: MAX_MACHINES_PER_WORKER };
+  }
+  if (code === "DO") {
+    return { code, mode: "MULTI_MACHINE_OPTIONAL", minMachines: 0, maxMachines: 1 };
+  }
   if (code === "EP") {
-    return { code, mode: "MULTI_MACHINE_REQUIRED", minMachines: 1, maxMachines: MAX_MAI_MACHINES_PER_WORKER };
+    return { code, mode: "MULTI_MACHINE_REQUIRED", minMachines: 1, maxMachines: 1 };
   }
   if (code === "GC") {
     return { code, mode: "MANUAL_OR_SMART_MACHINE", minMachines: 0, maxMachines: MAX_MACHINES_PER_WORKER };

@@ -6,7 +6,7 @@ const { assertActorProcessAccess }=require("../services/processAuthorizationServ
 const processAccess=async(req,res,next)=>{
   try {
     let processId=Number(req.query.process_id);
-    if (!Number.isInteger(processId) || processId <= 0) {
+    if (req.query.process_code !== undefined || !Number.isInteger(processId) || processId <= 0) {
       const processCode=String(req.query.process_code || "").trim().toUpperCase();
       if (!/^[A-Z0-9_-]{1,20}$/.test(processCode)) {
         return res.status(400).json({success:false,code:"PROCESS_ID_REQUIRED",message:"Cần process_id hoặc process_code hợp lệ"});
@@ -15,7 +15,11 @@ const processAccess=async(req,res,next)=>{
         "SELECT id FROM processes WHERE UPPER(TRIM(process_code))=? AND status IN ('active','enabled','1') ORDER BY id LIMIT 1",
         [processCode]
       );
-      processId=Number(rows?.[0]?.id);
+      const codeId=Number(rows?.[0]?.id);
+      if (req.query.process_id !== undefined && processId !== codeId) {
+        return res.status(400).json({success:false,code:"PROCESS_ID_CODE_MISMATCH",message:"process_id và process_code không khớp"});
+      }
+      processId=codeId;
     }
     if (!Number.isInteger(processId) || processId <= 0) {
       return res.status(400).json({success:false,code:"PROCESS_NOT_FOUND",message:"Không tìm thấy công đoạn"});

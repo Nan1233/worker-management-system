@@ -3,69 +3,34 @@
 // Physical event metadata belongs to the XLSX audit layer, not layout rendering.
 // Reuse the workbook's converters for unchanged number/string semantics.
 function createPhysicalMachineMetadata({ asText, asNumber }) {
-  function parseMachineDeductionDetails(value) {
-    if (Array.isArray(value)) return value;
-    if (!value) return [];
-    try {
-      const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (_) {
-      return [];
+  // Only the approved physical event owns this snapshot. Participant
+  // deductions are worker credits, not evidence of machine downtime.
+  function machineEventDeductionSnapshot(event) {
+    const raw = event?.physical_deduction_hours;
+    const hours = raw == null || String(raw).trim() === '' ? null : asNumber(raw);
+    if (hours === null || !Number.isFinite(hours) || hours < 0) {
+      return { hours: null, detailsJson: null, status: 'PHYSICAL_DEDUCTION_UNKNOWN' };
     }
+    const grossRaw = event?.machine_time_hours;
+    const gross = grossRaw == null || String(grossRaw).trim() === '' ? null : asNumber(grossRaw);
+    if (gross === null || !Number.isFinite(gross) || gross < 0 || hours > gross) {
+      return { hours: null, detailsJson: null, status: 'PHYSICAL_DEDUCTION_UNKNOWN' };
+    }
+    // The API has a physical total, not an authoritative physical breakdown.
+    return { hours, detailsJson: null, status: hours === 0
+      ? 'NO_DEDUCTION_RECORDED' : 'TOTAL_ONLY_NO_BREAKDOWN' };
   }
 
-  function machineEventDeductionSnapshot(lines) {
-    if (!lines.length) return { hours: null, detailsJson: null, status: 'NO_PARTICIPANT_LINE' };
-    let snapshot = null;
-    let signature = null;
-    for (const line of lines) {
-      const details = parseMachineDeductionDetails(line.deductions_json ?? line.deductions)
-        .map((item) => ({
-          deduction_type_id: Number(item?.deduction_type_id ?? item?.id) || null,
-          deduction_code: asText(item?.deduction_code ?? item?.deduction_type_code ?? item?.code),
-          deduction_name: asText(item?.deduction_name ?? item?.name),
-          hours: Math.max(0, asNumber(item?.hours) || 0)
-        }))
-        .filter((item) => item.hours > 0)
-        .sort((a, b) => (a.deduction_type_id || 0) - (b.deduction_type_id || 0)
-          || a.deduction_code.localeCompare(b.deduction_code));
-      const detailHours = details.reduce((sum, item) => sum + item.hours, 0);
-      const hours = Math.max(
-        detailHours,
-        Math.max(0, asNumber(line.deduction_time_hours) || 0),
-        Math.max(0, asNumber(line.adjustment_minutes) || 0) / 60
-      );
-      const current = { hours: Number(hours.toFixed(4)), details };
-      const currentSignature = JSON.stringify(current);
-      if (snapshot === null) {
-        snapshot = current;
-        signature = currentSignature;
-      } else if (signature !== currentSignature) {
-        return { hours: null, detailsJson: null, status: 'CONFLICTING_PARTICIPANT_LINES' };
-      }
-    }
-    return {
-      hours: snapshot.hours,
-      detailsJson: JSON.stringify(snapshot.details),
-      status: snapshot.hours > 0
-        ? (snapshot.details.length ? 'RECORDED_ONCE' : 'TOTAL_ONLY_NO_BREAKDOWN')
-        : 'NO_DEDUCTION_RECORDED'
-    };
-  }
-
-  function groupParticipantLinesByEvent(reports) {
-    const linesByEvent = new Map();
-    for (const report of reports || []) {
-      const lines = Array.isArray(report.machineLines) ? report.machineLines : [];
-      for (const line of lines) {
-        const eventId = Number(line.machine_event_id) || 0;
-        if (!eventId) continue;
-        if (!linesByEvent.has(eventId)) linesByEvent.set(eventId, []);
-        linesByEvent.get(eventId).push(line);
-      }
-    }
-    return linesByEvent;
-  }
+  // Missing physical snapshots must remain blank in the audit worksheet.
+  // Number(null) === 0 would otherwise manufacture an approved zero quantity.
+  const physicalNumber = value => value == null || String(value).trim() === ''
+    ? null : (() => { const number = asNumber(value); return Number.isFinite(number) && number >= 0 ? number : null; })();
+  // Production quantities are nonnegative whole units. Hours and standards may
+  // be fractional, but negative/unsafe values are not approved physical facts.
+  const physicalQuantity = value => {
+    const number = physicalNumber(value);
+    return number !== null && Number.isSafeInteger(number) ? number : null;
+  };
 
   function addPhysicalMachineEventsMetadata(workbook, processData) {
     const existing = workbook.getWorksheet('_KTC_MACHINE_EVENTS');
@@ -76,24 +41,31 @@ function createPhysicalMachineMetadata({ asText, asNumber }) {
       'event_id','work_date','shift','machine_id','machine_code','product_code',
       'physical_ok','physical_ng','physical_counted_output','physical_total_output',
       'machine_time_hours','maximum_output','standard_output',
-      'status','machine_deduction_hours','machine_deductions_json','machine_deduction_status'
+      'status','machine_deduction_hours','machine_deductions_json','machine_deduction_status',
+      'physical_ledger_scope'
     ]);
 
-    const linesByEvent = groupParticipantLinesByEvent(processData?.reports);
     const seen = new Set();
     for (const event of processData?.physicalMachineEvents || []) {
-      const id = Number(event.id || 0);
-      if (!id || seen.has(id)) continue;
+      const id = Number(event?.id);
+      // Never silently omit an invalid physical event or render an unapproved
+      // snapshot as if it were part of the approved machine ledger.
+      if (!Number.isSafeInteger(id) || id <= 0
+          || String(event?.status || '').trim().toLowerCase() !== 'approved') {
+        throw new Error('Invalid approved physical machine event in Excel metadata');
+      }
+      if (seen.has(id)) continue;
       seen.add(id);
-      const deduction = machineEventDeductionSnapshot(linesByEvent.get(id) || []);
+      const deduction = machineEventDeductionSnapshot(event);
       sheet.addRow([
         id, event.work_date || null, asText(event.shift), Number(event.machine_id || 0) || null,
         asText(event.machine_code), asText(event.product_code),
-        asNumber(event.physical_ok_quantity), asNumber(event.physical_ng_quantity),
-        asNumber(event.physical_counted_output), asNumber(event.physical_total_output),
-        asNumber(event.machine_time_hours), asNumber(event.maximum_output),
-        asNumber(event.standard_output),
-        asText(event.status), deduction.hours, deduction.detailsJson, deduction.status
+        physicalQuantity(event.physical_ok_quantity), physicalQuantity(event.physical_ng_quantity),
+        physicalQuantity(event.physical_counted_output), physicalQuantity(event.physical_total_output),
+        physicalNumber(event.machine_time_hours), physicalNumber(event.maximum_output),
+        physicalNumber(event.standard_output),
+        asText(event.status), deduction.hours, deduction.detailsJson, deduction.status,
+        asText(processData?.physicalMachineEventsScope || 'UNSPECIFIED')
       ]);
     }
     return sheet;

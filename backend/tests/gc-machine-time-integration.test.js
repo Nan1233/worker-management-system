@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { localSqlIntegrationConfig, verifyScratchDatabase } = require('./helpers/localSqlIntegrationConfig.cjs');
 
 const { buildGiaCongMachineAccounting } = require('../services/giaCongMachineAccounting');
+const { expectedAccounting } = require('../../scripts/gcMachineTimeRemoteSmoke.cjs');
 
 test('GC local synthetic SQL integration: physical machine time and deductions match stored rows', {
   skip: process.env.KTC_IT_ALLOW_LOCAL_SQL !== 'YES' ? 'Explicit local SQL opt-in required' : false
@@ -61,7 +62,7 @@ test('GC local synthetic SQL integration: physical machine time and deductions m
     if (eventIds.length) {
       const eventPlaceholders = eventIds.map(() => '?').join(',');
       [events] = await db.promise().query(
-        `SELECT id, machine_code, work_date, shift, status, machine_time_hours
+        `SELECT id, machine_code, work_date, shift, status, machine_time_hours, physical_deduction_hours
            FROM machine_production_events
           WHERE status='approved' AND id IN (${eventPlaceholders})`,
         eventIds
@@ -92,61 +93,17 @@ test('GC local synthetic SQL integration: physical machine time and deductions m
       const uniquePhysicalEventIds = [...new Set(physicalEventIds)];
       duplicateLinksChecked += physicalEventIds.length - uniquePhysicalEventIds.length;
 
-      let expectedGross = 0;
-      let hasPhysicalEvent = false;
-      const consumedEvents = new Set();
-
-      for (const line of reportLines) {
-        const eventId = Number(line.machine_event_id) || 0;
-        const event = eventId ? eventsById.get(eventId) : null;
-        if (event) {
-          hasPhysicalEvent = true;
-          if (!consumedEvents.has(eventId)) {
-            consumedEvents.add(eventId);
-            expectedGross += Math.max(0, Number(event.machine_time_hours) || 0);
-          }
-        } else if (!eventId) {
-          expectedGross += Math.max(0, Number(line.machine_time_hours) || 0);
-        }
-      }
-
-      let expectedDeduction = 0;
-      const seenDeductionKeys = new Set();
-      for (const [index, line] of reportLines.entries()) {
-        const eventId = Number(line.machine_event_id) || 0;
-        const key = eventId ? `EVENT:${eventId}` : `LINE:${Number(line.id) || index}`;
-        if (seenDeductionKeys.has(key)) continue;
-        seenDeductionKeys.add(key);
-        let details = [];
-        try {
-          const parsed = typeof line.deductions_json === 'string' ? JSON.parse(line.deductions_json) : line.deductions_json;
-          details = Array.isArray(parsed) ? parsed : [];
-        } catch (_) {}
-        const detailHours = details.reduce((sum, item) => sum + Math.max(0, Number(item?.hours) || 0), 0);
-        expectedDeduction += Math.max(
-          0,
-          Number(line.deduction_time_hours) || 0,
-          (Number(line.adjustment_minutes) || 0) / 60,
-          detailHours
-        );
-      }
-
-      const result = buildGiaCongMachineAccounting(
-        {
-          machineLines: reportLines,
-          total_time: report.total_time,
-          actual_time: report.actual_time,
-          deduction_time: report.deduction_time
-        },
-        eventsById
-      );
-
-      assert.equal(result.grossHours, Number(expectedGross.toFixed(6)),
-        `GC report ${report.id}: grossHours mismatch`);
-      assert.equal(result.deductionHours, Number(expectedDeduction.toFixed(6)),
-        `GC report ${report.id}: deductionHours mismatch`);
-      assert.equal(result.netHours, Number(Math.max(0, expectedGross - expectedDeduction).toFixed(6)),
-        `GC report ${report.id}: netHours mismatch`);
+      const relevantEvents=uniquePhysicalEventIds.map(id=>eventsById.get(id)).filter(Boolean);
+      const expected=expectedAccounting({
+        ...report,operation_mode:'MACHINE',machineLines:reportLines,eventLines:relevantEvents
+      });
+      const result=buildGiaCongMachineAccounting({
+        ...report,machineLines:reportLines
+      },eventsById);
+      assert.equal(result.grossHours,expected.grossHours,`GC report ${report.id}: grossHours mismatch`);
+      assert.equal(result.deductionHours,expected.deductionHours,`GC report ${report.id}: physical deduction mismatch`);
+      assert.equal(result.netHours,expected.netHours,`GC report ${report.id}: net hours mismatch`);
+      const hasPhysicalEvent=relevantEvents.length>0;
 
       if (hasPhysicalEvent) physicalEventCases += 1;
       else fallbackCases += 1;

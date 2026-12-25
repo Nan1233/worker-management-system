@@ -69,7 +69,7 @@ export default function Profile() {
     { label: "Bộ phận", value: profile?.department || "—", icon: Building2 },
     { label: "Vị trí", value: profile?.position || "—", icon: BriefcaseBusiness },
     { label: "% học việc", value: trainingPercent === null || trainingPercent === undefined || trainingPercent === "" ? "—" : `${Number(trainingPercent)}%`, icon: CheckCircle2 },
-    { label: "Trạng thái", value: profile?.status === "inactive" ? "Ngừng hoạt động" : "Đang hoạt động", icon: CheckCircle2 },
+    { label: "Trạng thái", value: profile?.status === "active" ? "Đang hoạt động" : profile?.status === "inactive" ? "Ngừng hoạt động" : "Chưa xác định", icon: CheckCircle2 },
     { label: "Công đoạn", value: processNames, icon: BriefcaseBusiness },
     { label: "Số điện thoại", value: profile?.phone || "—", icon: Phone },
   ];

@@ -31,7 +31,7 @@ test('all three daily-hours checks use the shared whole-minute boundary helper',
 test('the read endpoint and every 12-hour guard count existing hours with the same shared query', () => {
   for (const file of ['services/productionDailyHoursReadService.js', 'models/productionTempDailyHoursPolicy.js']) {
     const source = read(file);
-    assert.match(source, /queryCountedDailyHours\(/, `${file} must use utils/dailyCountedHours`);
+    assert.match(source, /queryCountedDailyHoursSummary\(/, `${file} must use utils/dailyCountedHours`);
     assert.doesNotMatch(source, /AS counted_hours FROM/, `${file} must not carry its own counted-hours SQL`);
   }
 });

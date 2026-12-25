@@ -58,6 +58,7 @@ export function validateMachineLines(args: {
   isProductValid?: (machineCode:string, productCode:string)=>boolean;
   maxMachines?: number;
   allowZeroQuantity?: boolean;
+  preserveHistoricalRun?: (line: MachineLineState) => boolean;
 }): string | null {
   // The UI keeps one empty placeholder row when the worker adds a machine
   // card. Ignore only rows that are completely untouched; a partially filled
@@ -110,7 +111,8 @@ export function validateMachineLines(args: {
         return `${machineLabel}: giờ và phút phải là số nguyên không âm`;
       const hours = Number(line.hours || 0);
       const minutes = Number(line.minutes || 0);
-      if (!Number.isFinite(hours) || !Number.isInteger(hours) || hours < 0 || hours > 12 ||
+      const preserveRun = String(args.processCode || "").trim().toUpperCase() === "MAI" && args.preserveHistoricalRun?.(line) === true;
+      if (!Number.isFinite(hours) || !Number.isInteger(hours) || hours < 0 || (!preserveRun && hours > 12) ||
           !Number.isInteger(minutes) || minutes < 0 || minutes > 59) {
         return `${machineLabel}: giờ phải không âm và phút phải từ 0 đến 59`;
       }
@@ -126,10 +128,10 @@ export function validateMachineLines(args: {
       );
       const actualHours = hours + minutes / 60;
       const grossHours = actualHours + deductions / 60;
-      if (!Number.isFinite(actualHours) || actualHours <= 0 || actualHours > 12) {
+      if (!Number.isFinite(actualHours) || (!preserveRun && (actualHours <= 0 || actualHours > 12))) {
         return `${machineLabel}: thời gian thực tế phải lớn hơn 0 và không quá 12 giờ`;
       }
-      if (!Number.isFinite(grossHours) || grossHours > 12) {
+      if (!Number.isFinite(grossHours) || (!preserveRun && grossHours > 12)) {
         return `${machineLabel}: thời gian thực tế cộng trừ giờ không được quá 12 giờ`;
       }
     }

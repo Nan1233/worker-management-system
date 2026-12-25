@@ -78,7 +78,7 @@ function mergeEditableDetails(current, columns, prefix, originalItems, idField, 
   return [...preserved, ...edited].sort((a, b) => a[idField] - b[idField]);
 }
 
-function normalizeEditable(current, columns, operationMode, original = {}) {
+function normalizeEditable(current, columns, operationMode, original = {}, processCode = '') {
   const trainingRaw = asNumber(current.training);
   const has = key => Object.prototype.hasOwnProperty.call(current, key);
   const preserve = (key, value, fallback) => has(key) ? value : fallback;
@@ -94,10 +94,10 @@ function normalizeEditable(current, columns, operationMode, original = {}) {
     product_name: preserve('product', asText(current.product) || null, original.product_name),
     training_percent: preserve('training', trainingRaw >= 0 && trainingRaw <= 1 ? trainingRaw * 100 : trainingRaw, original.training_percent),
     actual_time: preserve('actualTime', asNumber(current.actualTime), original.actual_time),
-    tt_ok: preserve('ok', asInteger(current.ok), original.tt_ok),
+    tt_ok: preserve('ok', processCode === 'CAN' ? asNumber(current.ok) : asInteger(current.ok), original.tt_ok),
     note: preserve('note', asText(current.note), original.note),
     deductions: mergeEditableDetails(current, columns, 'deduction:', original.deductions, 'deduction_type_id', 'hours', false),
-    defects: mergeEditableDetails(current, columns, 'defect:', original.defects, 'defect_type_id', 'quantity', true)
+    defects: mergeEditableDetails(current, columns, 'defect:', original.defects, 'defect_type_id', 'quantity', processCode !== 'CAN')
   };
 }
 

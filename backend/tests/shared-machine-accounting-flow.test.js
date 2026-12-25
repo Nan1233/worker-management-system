@@ -42,15 +42,16 @@ test('unconfigured KQD_TEST remains a normal physical defect', () => {
   assert.equal(result.physicalCountedOutput, 1000);
 });
 
-test('only GC 5/6/7/11 require shared event accounting', () => {
-  for (const code of ['5', 'M6', 'MAY-7', 'Máy 11']) assert.equal(isSharedEventManaged('GC', code), true, code);
+test('GC shared event accounting follows machine configuration', () => {
+  for (const code of ['5', 'M6', 'MAY-7', 'Máy 11']) assert.equal(isSharedEventManaged('GC', code, {max_workers_per_machine:2}), true, code);
   assert.equal(isSharedEventManaged('GC', '8'), false);
-  assert.equal(isSharedEventManaged('MAI', '5'), false);
+  assert.equal(isSharedEventManaged('MAI', '5', {max_workers_per_machine:2}), false);
 });
 
 test('approval hard-block accepts only matching approved event', async () => {
   const good = callbackExecutor((sql) => {
     if (/SELECT process_code FROM processes/.test(sql)) return [{ process_code: 'GC' }];
+    if (/FROM machines/.test(sql)) return [{max_workers_per_machine:2}];
     if (/FROM machine_production_events/.test(sql)) return [{ id: 123, process_id: 1, machine_id: 5, machine_code: '5', product_code: 'PX', work_date: '2026-08-12', shift: 'A', status: 'approved' }];
     return [];
   });
@@ -59,69 +60,70 @@ test('approval hard-block accepts only matching approved event', async () => {
     line: { machine_event_id: 123, machine_id: 5, machine_code: '5', product_code: 'PX' },
   }));
 
-  const noEvent = callbackExecutor((sql) => /SELECT process_code FROM processes/.test(sql) ? [{ process_code: 'GC' }] : []);
+  const noEvent = callbackExecutor((sql) => /SELECT process_code FROM processes/.test(sql) ? [{ process_code: 'GC' }] : /FROM machines/.test(sql) ? [{max_workers_per_machine:2}] : []);
   await assert.rejects(() => assertApprovedEventForTempLine(noEvent, {
     report: { process_id: 1, work_date: '2026-08-12', shift: 'A' },
     line: { machine_event_id: null, machine_id: 5, machine_code: '5', product_code: 'PX' },
   }), (error) => error.code === 'MACHINE_EVENT_REQUIRED');
 });
 
-test('GC transactional capacity rejects a second worker on the same machine/date/shift', async () => {
+test('GC transactional capacity rejects excess participation on a single-capacity machine', async () => {
   const executor = callbackExecutor(sql => {
-    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5' }];
+    if (/FROM machines/.test(sql)) return [{machine_code:'5',max_workers_per_machine:1}];
+    if (/FROM production_temp_machine_lines/.test(sql)) return [{ worker_id: 7, machine_code: '5', machine_time_hours:8 }];
     return [];
   });
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,false);
-  assert.match(result.errors.machine_lines,/Máy 5 đã được công nhân khác đăng ký/);
+  assert.match(result.errors.machine_lines,/vượt tổng thời lượng tham gia cho phép trên máy 5/);
 });
 
 test('GC transactional capacity allows same worker and scopes conflicts to date/shift', async () => {
   const calls = [];
-  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return []; });
+  const executor = callbackExecutor((sql, params) => { calls.push({sql,params}); return /FROM machines/.test(sql) ? [{machine_code:'5',max_workers_per_machine:1}] : []; });
   const sameWorker = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:7, workDate:'2026-08-12', shift:'A'
   });
   const nextShift = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:42, workDate:'2026-08-12', shift:'B'
   });
   assert.equal(sameWorker.valid,true);
   assert.equal(nextShift.valid,true);
-  assert.equal(calls.length,2);
-  assert.match(calls[0].sql,/production_reports_temp/);
-  assert.match(calls[0].sql,/production_reports/);
-  assert.deepEqual(calls[0].params.slice(0,3),[1,'2026-08-12','A']);
-  assert.deepEqual(calls[1].params.slice(0,3),[1,'2026-08-12','B']);
+  assert.equal(calls.length,6);
+  assert.match(calls[1].sql,/production_reports_temp/);
+  assert.match(calls[2].sql,/production_reports/);
+  assert.deepEqual(calls[1].params.slice(0,3),[1,'2026-08-12','A']);
+  assert.deepEqual(calls[4].params.slice(0,3),[1,'2026-08-12','B']);
 });
 
 test('GC capacity is not applied to other processes', async () => {
   const executor = callbackExecutor(() => [{ worker_id: 7, machine_code: '5' }]);
   const result = await validateMachineWorkerCapacityLocked({
     executor, processCode:'MAI', processId:2,
-    machineLines:[{ machine_id:5, machine_code:'5' }],
+    machineLines:[{ machine_id:5, machine_code:'5', machine_time_hours:8 }],
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(result.valid,true);
 });
 
 test('GC still allows one worker to operate up to four distinct machines', async () => {
-  const executor = callbackExecutor(() => []);
+  const executor = callbackExecutor(sql => /FROM machines/.test(sql) ? ['5','6','7','11'].map(machine_code=>({machine_code,max_workers_per_machine:1})) : []);
   const four = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    machineLines:['5','6','7','11'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   const five = await validateMachineWorkerCapacityLocked({
     executor, processCode:'GC', processId:1,
-    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code})),
+    machineLines:['1','2','3','4','5'].map((machine_code,index)=>({machine_id:index+1,machine_code,machine_time_hours:2})),
     workerId:42, workDate:'2026-08-12', shift:'A'
   });
   assert.equal(four.valid,true);
@@ -175,7 +177,9 @@ test('shared-machine scanner is read-only and never creates events automatically
 test('split GC reports re-check the 12-hour cap under the worker lock only once per group', () => {
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   assert.match(source, /data\._daily_hours_machine_lines = machineLines/);
-  assert.match(source, /childData\._skip_daily_hours_enforcement = index > 0/);
+  assert.match(source, /childData\._skip_daily_hours_enforcement = Boolean\(gcWorkerGroup\) \|\| index > 0/);
+  assert.match(source, /await query\(parentConnection, "SELECT id FROM workers WHERE id=\? FOR UPDATE", \[workerId\]\)/);
+  assert.match(source, /await validateGcGroupHours\(parentConnection, gcWorkerGroup\);\s*await createWorkerGroup\(parentConnection, gcWorkerGroup\)/);
   const guardSource = fs.readFileSync(path.join(root, 'models/productionTempDailyHoursPolicy.js'), 'utf8');
   assert.match(guardSource, /SELECT id FROM workers WHERE id=\? FOR UPDATE/);
   assert.match(fs.readFileSync(path.join(root, 'models/productionTempCreateModel.js'), 'utf8'), /enforceDailyHoursLocked\(executor, data\)/);
@@ -187,7 +191,7 @@ test('GC process code is resolved from the database when the client sends only p
   const dailyPolicy = fs.readFileSync(path.join(root, 'models/productionTempDailyHoursPolicy.js'), 'utf8');
   assert.match(dailyPolicy, /const resolvedProcessCode = String\(processRows\?\.\[0\]\?\.process_code/);
   assert.match(dailyPolicy, /if \(resolvedProcessCode\) \{\s*data\.process_code = resolvedProcessCode;/);
-  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
+  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines, data\)/);
   assert.match(source, /const authoritativeProcess = await query\(executor,/);
   assert.match(source, /createSubmissionService = \(\{ executor = db,/);
   assert.match(source, /data\.process_code = authoritativeCode;/);
@@ -241,13 +245,12 @@ test('shared physical event is counted once when several Worker lines reference 
       { id: 2, machine_event_id: 501, machine_time_hours: 3, deductions_json: JSON.stringify([{ deduction_type_id: 7, deduction_code: 'STOP', hours: 0.5 }]) }
     ]
   };
-  const result = buildGiaCongMachineAccounting(report, new Map([[501, { id: 501, machine_time_hours: 6 }]]));
+  const result = buildGiaCongMachineAccounting(report, new Map([[501, { id: 501, machine_time_hours: 6, physical_deduction_hours: 0.5 }]]));
   assert.equal(result.source, 'MACHINE_EVENT');
   assert.equal(result.grossHours, 6, 'physical hours are counted once per event');
   assert.equal(result.deductionHours, 0.5, 'physical downtime is counted once per event');
   assert.equal(result.netHours, 5.5);
-  assert.equal(result.deductions.length, 1);
-  assert.equal(result.deductions[0].hours, 0.5);
+  assert.deepEqual(result.deductions, [], 'worker deduction details are not physical downtime evidence');
 });
 
 test('different physical events are summed independently without merging Worker participation', () => {
@@ -259,14 +262,14 @@ test('different physical events are summed independently without merging Worker 
     ]
   };
   const result = buildGiaCongMachineAccounting(report, new Map([
-    [601, { id: 601, machine_time_hours: 4 }],
-    [602, { id: 602, machine_time_hours: 5 }]
+    [601, { id: 601, machine_time_hours: 4, physical_deduction_hours: 0.25 }],
+    [602, { id: 602, machine_time_hours: 5, physical_deduction_hours: 0.75 }]
   ]));
   assert.equal(result.source, 'MACHINE_EVENT');
   assert.equal(result.grossHours, 9);
   assert.equal(result.deductionHours, 1);
   assert.equal(result.netHours, 8);
-  assert.deepEqual(result.deductions.map((item) => item.hours), [0.25, 0.75]);
+  assert.deepEqual(result.deductions, []);
 });
 
 test('missing one linked physical event reports partial source and never invents its hours', () => {
@@ -281,9 +284,9 @@ test('missing one linked physical event reports partial source and never invents
     [701, { id: 701, machine_time_hours: 4 }]
   ]));
   assert.equal(result.source, 'MACHINE_EVENT_PARTIAL');
-  assert.equal(result.grossHours, 4, 'missing linked event is not replaced by Worker or Excel line hours');
-  assert.equal(result.deductionHours, 0);
-  assert.equal(result.netHours, 4);
+  assert.equal(result.grossHours, null, 'incomplete physical ledger must remain unknown');
+  assert.equal(result.deductionHours, null);
+  assert.equal(result.netHours, null);
 });
 
 test('unlinked legacy machine lines use line-level physical-hour fallback only', () => {
@@ -303,8 +306,9 @@ test('unlinked legacy machine lines use line-level physical-hour fallback only',
 test('machine report with no machine lines is explicitly marked as missing', () => {
   const result = buildGiaCongMachineAccounting({ operation_mode: 'MACHINE', machineLines: [] }, new Map());
   assert.equal(result.source, 'MACHINE_DATA_MISSING');
-  assert.equal(result.grossHours, 0);
-  assert.equal(result.netHours, 0);
+  assert.equal(result.grossHours, null);
+  assert.equal(result.deductionHours, null);
+  assert.equal(result.netHours, null);
 });
 
 
@@ -312,7 +316,7 @@ test('Mài preserves repeated machine/product runs as separate reports', () => {
   const source = fs.readFileSync(path.join(root, 'services/productionTempSubmissionService.js'), 'utf8');
   const groupingSource = fs.readFileSync(path.join(root, 'services/productionMachineReportGrouping.js'), 'utf8');
   assert.match(groupingSource, /const shouldSplitMachineReports = \(data, machineLines\) =>[\s\S]*isGiaCongProcess\(data\) \|\| isMaiProcess\(data\)/);
-  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
+  assert.match(source, /const reportMachineLines = String\(data\.process_code \|\| ""\)[\s\S]*=== "MAI"[\s\S]*\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines, data\)/);
   assert.doesNotMatch(source, /DO_SINGLE_MACHINE_REQUIRED/);
   assert.match(groupingSource, /line\.product_code/);
   assert.match(groupingSource, /:line:/);
@@ -336,7 +340,9 @@ test('parallel-machine daily hours aggregate net hours by machine before taking 
     {machine_code:'5',machine_time_hours:4,deduction_time_hours:0.5},
     {machine_code:'6',machine_time_hours:5,deduction_time_hours:0.5}
   ];
-  for(const process of ['GC','MAI']) assert.equal(incomingDailyWorkHours({actual_time:0},lines,process),5.5);
+  assert.equal(incomingDailyWorkHours({actual_time:0},lines,'MAI'),5.5);
+  assert.equal(incomingDailyWorkHours({actual_time:0},lines,'GC'),null);
+  assert.equal(incomingDailyWorkHours({worker_total_hours:8,worker_deduction_hours:1},lines,'GC'),7);
 });
 
 test('MAI child identity uses run position to distinguish identical machine and product', () => {
@@ -345,15 +351,74 @@ test('MAI child identity uses run position to distinguish identical machine and 
   assert.match(source, /processCodeOf\(data\) === "MAI"/);
   assert.match(source, /mai-run:/);
   assert.match(source, /\$\{index\}/);
-  assert.match(submission, /\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines\)/);
-  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, machineLines: \[reportMachineLines\[index\]\] \}\)/);
+  assert.match(submission, /\? machineLines[\s\S]*groupMaiMachineProductLines\(machineLines, data\)/);
+  assert.match(submission, /machineLineGroups\.push\(\{ tempReportId: tempId, processId: data.process_id, machineLines: \[reportMachineLines\[index\]\] \}\)/);
 });
 
-test('dashboard worker-hour metrics use GC MACHINE worker participation lines, not parent report actual_time', () => {
+test('dashboard worker-hour metrics count independent GC attendance once, never machine participation', () => {
   const source = fs.readFileSync(path.join(root, 'controllers/dashboardController.js'), 'utf8');
-  assert.ok(source.includes("UPPER(p.process_code)='GC' AND UPPER(COALESCE(r.operation_mode,''))='MACHINE' THEN COALESCE(x.worker_hours,0)"));
-  assert.ok(source.includes('AS actual_worker_hours,COALESCE(SUM(x.earned_standard_hours),0) AS earned_standard_hours FROM production_reports r JOIN processes p ON p.id=r.process_id LEFT JOIN'));
-  assert.ok(source.includes('AS worker_hours FROM production_reports r JOIN processes p ON p.id=r.process_id JOIN workers'));
-  assert.ok(source.includes('SUM(CASE WHEN COALESCE(machine_time_hours,0)>0 THEN machine_time_hours ELSE 0 END) AS worker_hours'));
-  assert.ok(source.includes("COALESCE(ml.worker_hours,0) ELSE COALESCE(r.actual_time,0) END"));
+  assert.match(source, /SELECT MIN\(gr\.id\)/);
+  assert.match(source, /officialReportSql\("gr"\)/);
+  assert.match(source, /g\.worker_id IS NULL OR g\.worker_total_hours IS NULL OR g\.worker_deduction_hours IS NULL/);
+  assert.match(source, /g\.worker_total_hours-g\.worker_deduction_hours ELSE 0 END/);
+  assert.equal((source.match(/\$\{gcWorkerHoursAggregateSql\(\)\} AS (?:actual_worker_hours|worker_hours)/g)||[]).length, 2);
+  assert.doesNotMatch(source, /THEN COALESCE\((?:x|ml)\.worker_hours,0\)/);
+});
+
+
+test('approval GC event relink fails closed for a saved XLBV mapping even after process drift', async () => {
+  let eventReads = 0;
+  const executor = callbackExecutor((sql) => {
+    if (/machine_production_events/.test(sql)) eventReads += 1;
+    return [];
+  });
+  const report = {
+    id: 991, process_id: 1, work_date: '2026-08-12', shift: 'A',
+    extra_data: JSON.stringify({ xlbv_mapping_v1: { classification: 'DIRECT' } }),
+  };
+  const line = { id: 992, machine_id: 5, machine_code: '5', product_code: 'PX', machine_event_id: null };
+  const context = { processCode: 'GC', machineByCode: new Map([['5', { max_workers_per_machine: 2 }]]), prefetched: true, eventsById: new Map() };
+  await assert.rejects(
+    () => assertApprovedEventForTempLine(executor, { report, line, context }),
+    error => error.code === 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN' && error.status === 422,
+  );
+  assert.equal(eventReads, 0, 'reject before looking up or writing any machine event');
+});
+
+
+test('approval GC relink rejects an object-form saved XLBV mapping without event lookup', async () => {
+  let calls = 0;
+  const executor = callbackExecutor(() => { calls += 1; return []; });
+  const report = { id: 991, process_id: 1, work_date: '2026-08-12', shift: 'A',
+    extra_data: { xlbv_mapping_v1: null } };
+  const line = { id: 992, machine_id: 5, machine_code: '5', product_code: 'PX', machine_event_id: 123 };
+  const context = { processCode: 'GC', machineByCode: new Map([['5', { max_workers_per_machine: 2 }]]),
+    prefetched: true, eventsById: new Map() };
+  await assert.rejects(
+    () => assertApprovedEventForTempLine(executor, { report, line, context }),
+    error => error.code === 'XLBV_MACHINE_EVENT_LINK_FORBIDDEN' && error.status === 422,
+  );
+  assert.equal(calls, 0, 'presence of saved mapping is sufficient, even when its value is null');
+});
+
+test('approval source carries saved extra_data from locked temp row into event validation', () => {
+  const model = fs.readFileSync(path.join(root, 'models/productionTempApprovalModel.js'), 'utf8');
+  const snapshot = fs.readFileSync(path.join(root, 'services/productionTempApprovalSnapshotService.js'), 'utf8');
+  assert.match(model, /SELECT DISTINCT temp\.\*, w\.user_id AS worker_user_id/);
+  assert.match(model, /validateApprovalSnapshot\(item, connection, standardResolver, tempLinesCache\)/);
+  assert.match(snapshot, /assertApprovedEventForTempLine\(connection, \{ report: item, line, context: eventContext \}\)/);
+});
+
+test('process and monthly Excel loaders preserve unknown unlinked machine hours', () => {
+  const processSource = fs.readFileSync(path.join(root, 'services/processExcelExportService.js'), 'utf8');
+  const monthlySource = fs.readFileSync(path.join(root, 'services/monthlyExcelService.js'), 'utf8');
+  const bulkSource = fs.readFileSync(path.join(root, 'services/bulkCompanyExcelDataService.js'), 'utf8');
+  for (const source of [processSource, monthlySource, bulkSource]) {
+    assert.match(source, /excel_machine_time_hours:/);
+    assert.match(source, /Number\.isFinite\(Number\(line\.machine_time_hours\)\)/);
+    assert.match(source, /Number\(line\.machine_time_hours\)\s*<\s*0/);
+  }
+  for (const source of [processSource, bulkSource]) {
+    assert.doesNotMatch(source, /:\s*Math\.max\(0,\s*Number\(line\.machine_time_hours\)\s*\|\|\s*0\)/);
+  }
 });

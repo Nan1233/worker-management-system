@@ -92,7 +92,7 @@ function writeGcWorkerSheet(sheet, reports, { deductionTypes = [], defectTypes =
         row.getCell(fixed.shift).value = item.shift;
         row.getCell(fixed.totalHours).value = item.totalHours;
         row.getCell(fixed.workedHours).value = item.workedHours;
-        row.getCell(fixed.deductionTotal).value = {
+        row.getCell(fixed.deductionTotal).value = item.deductionHours === null ? null : {
           formula: `SUM(${columnLetter(layout.deductions[0])}${rowNumber}:${columnLetter(layout.deductions[1])}${rowNumber})`,
           result: item.deductionHours
         };
@@ -101,9 +101,11 @@ function writeGcWorkerSheet(sheet, reports, { deductionTypes = [], defectTypes =
         row.getCell(fixed.tt).value = item.tt;
         row.getCell(fixed.ok).value = item.ok;
         row.getCell(fixed.totalNg).value = item.ng;
-        row.getCell(fixed.achievement).value = {
-          formula: `IFERROR(${columnLetter(fixed.tt)}${rowNumber}/${columnLetter(fixed.standard)}${rowNumber},0)`,
-          result: item.standard > 0 ? item.tt / item.standard : 0
+        const ttCell = `${columnLetter(fixed.tt)}${rowNumber}`;
+        const khCell = `${columnLetter(fixed.standard)}${rowNumber}`;
+        row.getCell(fixed.achievement).value = item.standard === null || item.tt === null || !(item.standard > 0) ? null : {
+          formula: `IF(AND(ISNUMBER(${khCell}),ISNUMBER(${ttCell}),${khCell}>0),${ttCell}/${khCell},"")`,
+          result: item.tt / item.standard
         };
         writeDetailColumns(row, { id: item.reportId, machine: item.machine, deductions: item.deductions, defects: item.defects }, mapping, { blankZero: true });
         for (const code of item.warnings) warnings.push({ code, reportId: item.reportId, machine: item.machine, workerCode: item.workerCode });

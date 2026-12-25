@@ -142,6 +142,17 @@ function validateCloudflareRuntimeSecrets(env = {}) {
     } catch {}
   }
 
+  if (String(env.KTC_ENVIRONMENT || '').trim().toLowerCase() === 'production') {
+    const configuredDatabase = String(env.DB_NAME || env.TIDB_DATABASE || '').trim().toLowerCase();
+    if (configuredDatabase === 'worker_management_test') missing.push('Production Worker must not use TEST database');
+    if (databaseUrl) {
+      try {
+        const urlDatabase = decodeURIComponent(String(new URL(databaseUrl).pathname || '').replace(/^\/+/, '')).trim().toLowerCase();
+        if (urlDatabase === 'worker_management_test') missing.push('Production TiDB URL must not target worker_management_test');
+      } catch {}
+    }
+  }
+
   const ttl = Number(env.REFRESH_TOKEN_TTL_DAYS || 90);
   if (!Number.isInteger(ttl) || ttl < 1 || ttl > 180) missing.push('REFRESH_TOKEN_TTL_DAYS (1..180)');
 

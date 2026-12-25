@@ -1,3 +1,5 @@
+const { shortageHours, validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
+const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 'use strict';
 
 // Inject the transaction-bound line reader instead of importing the approval model.
@@ -76,6 +78,12 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     };
   }
 
+  function assertCanQuantities(values) {
+    if (!values.every(value => validProcessQuantity(value, 'CAN'))) {
+      throw Object.assign(new Error('Snapshot sản lượng Cán không hợp lệ'), {status:422,code:'INVALID_CAN_APPROVAL_SNAPSHOT',isPublic:true});
+    }
+  }
+
   // Validate machine report snapshots before any approval copy occurs.
   function createMissingMachineSnapshotError(reportId) {
     const error = new Error(`Báo cáo máy #${reportId} không có dòng máy để xác minh định mức`);
@@ -90,6 +98,23 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
     if (tempLinesCache) tempLinesCache.set(Number(item.id), tempLines);
     if (!tempLines.length) {
       throw createMissingMachineSnapshotError(item.id);
+    }
+    if (Number(item.process_id) === 8) {
+      for (const line of tempLines) assertCanQuantities([line.ok_quantity, line.ng_quantity, line.counted_output]);
+    }
+    const gc = require('./gcAccountingSnapshotService');
+    if (gc.isGcMachine(item)) {
+      const groupId = gc.groupId(item);
+      if (groupId) {
+        const { readWorkerGroup, netHours } = require('../models/gcAccountingModel');
+        const group = await readWorkerGroup(connection,item.worker_id,groupId,{lock:true});
+        if (group) {
+          const day = value=>value instanceof Date?value.toISOString().slice(0,10):String(value??'').slice(0,10);
+          if(Number(group.process_id)!==Number(item.process_id)||day(group.work_date)!==day(item.work_date)||group.shift!==item.shift)
+            throw Object.assign(new Error('GC: phạm vi nhóm giờ công không khớp báo cáo'),{status:409,code:'GC_GROUP_SCOPE_INVALID',isPublic:true});
+          netHours(group.worker_total_hours,group.worker_deduction_hours);
+        }
+      }
     }
     const eventContext = await prepareApprovedEventContext(connection, { report: item, lines: tempLines });
     await standardResolver.warmUp({
@@ -123,6 +148,40 @@ function createApprovalSnapshotValidator({ getTempMachineLines }) {
   }
 
   async function validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache = null) {
+    // An explicitly saved XLBV v1 mapping must still match the report fields
+    // at approval time. Historical unmapped rows remain unresolved rather
+    // than being silently classified or backfilled.
+    const extra=getExtraDataObject(item?.extra_data);
+    const approvedProcessCode = String(item?.process_code || '').trim().toUpperCase();
+    // A saved XLBV mapping must never be approved under a different process,
+    // even if the JSON numbers are internally consistent.
+    if (approvedProcessCode !== 'XLBV' && extra.xlbv_mapping_v1 !== undefined) {
+      throw Object.assign(new Error('Mapping XLBV không khớp công đoạn khi duyệt'), {
+        status:422,code:'XLBV_APPROVAL_PROCESS_MAPPING_CONFLICT',isPublic:true
+      });
+    }
+    if (approvedProcessCode === 'XLBV' && extra.xlbv_mapping_v1 === undefined) {
+      throw Object.assign(new Error('Báo cáo XLBV thiếu mapping phân loại được xác nhận'), {
+        status:422,code:'XLBV_APPROVAL_MAPPING_REQUIRED',isPublic:true
+      });
+    }
+    if (extra.xlbv_mapping_v1 !== undefined) {
+      const {savedMapping}=require('../../shared/xlbvSavedSummary.cjs');
+      if (!savedMapping(item)) {
+        throw Object.assign(new Error('Snapshot mapping XLBV không khớp báo cáo'),{
+          status:422,code:'INVALID_XLBV_APPROVAL_MAPPING',isPublic:true
+        });
+      }
+    }
+    if (Number(item.process_id) === 5) {
+      const f = shortageHours(item.extra_data);
+      if (!f.valid || (f.present && (!validateK2Hours(item).valid ||
+        ![item.tt_ok,item.tt_ng,item.actual_output].every(v=>validProcessQuantity(v,'K2')) ||
+        Number(item.actual_output)!==Number(item.tt_ok)+Number(item.tt_ng)))) {
+        throw Object.assign(new Error('Snapshot Kiểm 2 không hợp lệ'),{status:422,code:'INVALID_K2_APPROVAL_SNAPSHOT',isPublic:true});
+      }
+    }
+    if (Number(item.process_id) === 8) assertCanQuantities([item.tt_ok, item.tt_ng, item.actual_output]);
     const isMachineReport = isMachineApprovalReport(item);
     if (!isMachineReport && isParentProcessNonProductWork(item)) {
       assertNonProductWorkSnapshot(item);

@@ -23,8 +23,10 @@ const { validateApprovalSnapshot } = createApprovalSnapshotValidator({ getTempMa
 const { serializeExtraData: serializeExtraDataValue } = require("../utils/serializeReportExtraData");
 
 function serializeExtraData(value) {
-  const serialized = JSON.stringify(value);
-  return serialized === undefined ? serializeExtraDataValue(value) : serialized;
+  // Temp rows return extra_data as JSON text. Stringifying that text again
+  // stores a JSON string instead of an object and makes approved XLBV mapping
+  // unreadable to Dashboard, Desktop and Excel consumers.
+  return serializeExtraDataValue(value);
 }
 const { createApprovedReportVersion } = require("../services/approvedVersionSnapshotService");
 const { assertReviewBatchSize } = require("../utils/reviewBatchPolicy");
@@ -128,6 +130,7 @@ function buildApprovedMachineLineValues(tempLines, approvedReportId) {
     line.machine_standard_id || null,
     line.product_code,
     line.machine_time_hours,
+    line.actual_time_hours ?? null,
     line.standard_output,
     line.standard_time_seconds || null,
     storedStandardSource(line.standard_source),
@@ -282,15 +285,17 @@ function buildApprovedVersionPreloaded(machineLines, defects, deductions) {
 
 async function rollbackReviewTransaction(connection, error) {
   try {
-    const rollbackResult = await rollback(connection);
-    if (rollbackResult?.ok === false) {
-      error.rollbackError = rollbackResult.error;
-      console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackResult.error?.message || rollbackResult.error}`);
+    const result = await rollback(connection);
+    if (result?.ok === false) {
+      error.rollbackError = result.error;
+      console.error('[KTC][APPROVAL_ROLLBACK_FAILED]', result.error);
+      return false;
     }
+    return true;
   } catch (rollbackError) {
-    // Never replace the original approval/rejection failure with a rollback failure.
     error.rollbackError = rollbackError;
-    console.error(`[KTC][APPROVAL_ROLLBACK_FAILED] ${rollbackError?.message || rollbackError}`);
+    console.error('[KTC][APPROVAL_ROLLBACK_FAILED]', rollbackError);
+    return false;
   }
 }
 
@@ -428,9 +433,9 @@ function buildApprovedMachineDefectsInsert(pendingDefects) {
 
 function buildApprovedMachineLinesInsert(tempLines, approvedReportId) {
   const columns = `report_id,machine_event_id,machine_id,machine_code,product_standard_id,standard_version_id,machine_standard_id,product_code,
-        machine_time_hours,standard_output,standard_time_seconds,standard_source,ok_quantity,ng_quantity,
+        machine_time_hours,actual_time_hours,standard_output,standard_time_seconds,standard_source,ok_quantity,ng_quantity,
         maximum_output,deduction_time_hours,deductions_json,counted_output,earned_standard_hours,defects_json,sort_order`;
-  const rowPlaceholder = `(${new Array(21).fill("?").join(",")})`;
+  const rowPlaceholder = `(${new Array(22).fill("?").join(",")})`;
   return {
     sql: `INSERT INTO production_report_machine_lines (${columns}) VALUES ${tempLines.map(() => rowPlaceholder).join(",")}`,
     params: buildApprovedMachineLineValues(tempLines, approvedReportId),
@@ -556,6 +561,8 @@ module.exports = {
     const postCommitActivities = [];
     const approvedIds = [];
     const dates = new Set();
+    let commitAttempted = false;
+    let discardConnection = false;
 
     try {
       if (ownsTransaction) await beginTransaction(connection);
@@ -571,6 +578,14 @@ module.exports = {
       const tempLinesCache = new Map();
       for (const item of rows) {
         await validateApprovalSnapshot(item, connection, standardResolver, tempLinesCache);
+        if (Number(item.process_id) === 8) {
+          const { validProcessQuantity } = require("../../shared/productionMetricPrimitives.cjs");
+          const parentDefects = await qRows(connection, "SELECT quantity FROM production_temp_defects WHERE temp_report_id=?", [item.id]);
+          const machineDefects = (tempLinesCache.get(Number(item.id)) || []).flatMap(line => line.defects || []);
+          if (![...parentDefects, ...machineDefects].every(defect => validProcessQuantity(defect.quantity, "CAN"))) {
+            throw Object.assign(new Error("Chi tiết NG Cán không hợp lệ khi duyệt"), {status:422,code:"INVALID_CAN_APPROVAL_SNAPSHOT",isPublic:true});
+          }
+        }
 
         const { sql: parentInsertSql, params: parentInsertParams } = buildApprovedParentInsertQuery(item, reviewerId);
         const insertResult = await query(connection, parentInsertSql, parentInsertParams);
@@ -619,8 +634,13 @@ module.exports = {
 
       await AuditService.logActivities(postCommitActivities, connection);
       if (ownsTransaction) {
+        commitAttempted = true;
         await commit(connection);
-        await (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications);
+        try {
+          await (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications);
+        } catch (notificationError) {
+          console.error('[KTC] Approved post-commit notification failed', notificationError);
+        }
       } else if (Array.isArray(options.postCommitCallbacks)) {
         options.postCommitCallbacks.push(() => (options.deliverNotifications || deliverApprovedPostCommitNotifications)(postCommitNotifications));
       } else {
@@ -628,10 +648,33 @@ module.exports = {
       }
       return buildApprovalBatchResult(rows, approvedIds, dates);
     } catch (error) {
-      if (ownsTransaction) await rollbackReviewTransaction(connection, error);
+      if (ownsTransaction) {
+        if (commitAttempted) {
+          discardConnection = true;
+          const conflict = new Error('Chưa xác nhận được kết quả COMMIT duyệt; cần kiểm tra trạng thái trước khi thử lại.');
+          conflict.status = 409;
+          conflict.code = 'APPROVAL_COMMIT_OUTCOME_UNKNOWN';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
+        }
+        const rollbackConfirmed = await rollbackReviewTransaction(connection, error);
+        if (!rollbackConfirmed) {
+          discardConnection = true;
+          const conflict = new Error('Không xác nhận được ROLLBACK; cần kiểm tra trạng thái trước khi thử lại.');
+          conflict.status = 409;
+          conflict.code = 'REVIEW_ROLLBACK_UNCONFIRMED';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
+        }
+      }
       throw error;
     } finally {
-      if (ownsTransaction) await connection.release();
+      if (ownsTransaction) {
+        if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+        else connection.release();
+      }
     }
   },
 
@@ -643,6 +686,8 @@ module.exports = {
 
     const connection = await getConnection();
     const postCommitNotifications = [];
+    let commitAttempted = false;
+    let discardConnection = false;
     try {
       await beginTransaction(connection);
       const { sql: selectionSql, params: selectionParams } = buildRejectionScopeQuery(reportIds, reviewerId, isAdmin);
@@ -658,14 +703,39 @@ module.exports = {
         await AuditService.logActivity(buildRejectedReportActivity(row, cleanReason, reviewerId), connection);
         postCommitNotifications.push(buildRejectedReportNotification(row, cleanReason));
       }
+      commitAttempted = true;
       await commit(connection);
-      await deliverRejectedPostCommitNotifications(postCommitNotifications);
+      try {
+        await deliverRejectedPostCommitNotifications(postCommitNotifications);
+      } catch (notificationError) {
+        // Notifications are not part of the committed rejection transaction.
+        console.error('[KTC] Rejected post-commit notification failed', notificationError);
+      }
       return buildRejectionBatchResult(rows);
     } catch (error) {
-      await rollbackReviewTransaction(connection, error);
+      if (commitAttempted) {
+        discardConnection = true;
+        const conflict = new Error('Chưa xác nhận được kết quả COMMIT từ chối; cần kiểm tra trạng thái trước khi thử lại.');
+        conflict.status = 409;
+        conflict.code = 'REJECTION_COMMIT_OUTCOME_UNKNOWN';
+        conflict.isPublic = true;
+        conflict.cause = error;
+        throw conflict;
+      }
+      const rollbackConfirmed = await rollbackReviewTransaction(connection, error);
+        if (!rollbackConfirmed) {
+          discardConnection = true;
+          const conflict = new Error('Không xác nhận được ROLLBACK; cần kiểm tra trạng thái trước khi thử lại.');
+          conflict.status = 409;
+          conflict.code = 'REVIEW_ROLLBACK_UNCONFIRMED';
+          conflict.isPublic = true;
+          conflict.cause = error;
+          throw conflict;
+        }
       throw error;
     } finally {
-      await connection.release();
+      if (discardConnection && typeof connection.destroy === 'function') connection.destroy();
+      else connection.release();
     }
   },
 };

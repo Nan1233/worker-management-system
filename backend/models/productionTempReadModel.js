@@ -2,6 +2,35 @@ const db = require("../config/db");
 const { mergeDefects, normalizeDeductions, workerDeclaredDefects } = require("../utils/reportDetailNormalizer");
 const { query } = require("./productionTempModelShared");
 const { paginationMeta } = require("../utils/paginationMeta");
+const { validProcessQuantity, quantityUnits } = require("../../shared/productionMetricPrimitives.cjs");
+function ngDetailFields(report, defects) {
+    const can = Number(report.process_id) === 8 || String(report.process_code || "").trim().toUpperCase() === "CAN";
+    const rows = defects || [];
+    if (can) {
+        const units = rows.every(row => validProcessQuantity(row.quantity, "CAN")) ? rows.reduce((sum,row) => sum + quantityUnits(row.quantity,"CAN"),0) : NaN;
+        const total = validProcessQuantity(report.tt_ng,"CAN") ? quantityUnits(report.tt_ng,"CAN") : NaN;
+        return {ng_detail_total:Number.isSafeInteger(units)?units/100:null,ng_unclassified:Number.isSafeInteger(units)&&Number.isSafeInteger(total)?Math.max(0,total-units)/100:null,ng_detail_complete:Number.isSafeInteger(units)&&units===total};
+    }
+    const detail = rows.reduce((sum,row)=>sum+Math.max(0,Math.trunc(Number(row.quantity)||0)),0);
+    const total = Math.max(0,Math.trunc(Number(report.tt_ng)||0));
+    return {ng_detail_total:detail,ng_unclassified:Math.max(0,total-detail),ng_detail_complete:detail===total};
+}
+
+
+// Match the persisted logical identity used by the create model. Legacy
+// rows without a key retain the null-safe machine/product fallback.
+const pendingDuplicateCountSql = `(SELECT COUNT(*) FROM production_reports_temp dup
+    WHERE dup.status IN ('pending','need_fix')
+      AND dup.worker_id=pr.worker_id AND dup.process_id=pr.process_id
+      AND dup.work_date=pr.work_date AND dup.shift=pr.shift
+      AND ((pr.logical_duplicate_key IS NOT NULL AND dup.logical_duplicate_key=pr.logical_duplicate_key)
+        OR ((pr.logical_duplicate_key IS NULL OR dup.logical_duplicate_key IS NULL)
+          AND dup.machine_no <=> pr.machine_no AND dup.product_name <=> pr.product_name)))`;
+
+function attachDuplicateFlag(row) {
+    const count = Number(row.duplicate_count);
+    return { ...row, duplicate_count: count, is_duplicate: count > 1 ? 1 : 0 };
+}
 
 function buildListFilters(managerId, filters, isAdmin, statusSql) {
     const conditions = [statusSql];
@@ -70,23 +99,24 @@ function parseDefectsJson(value) {
     }
 }
 
-function normalizeMachineDefect(item) {
+function normalizeMachineDefect(item, processId) {
+    const can = Number(processId) === 8;
     return {
         id: item?.id ?? null,
         defect_type_id: Number(item?.defect_type_id ?? item?.defect_id ?? 0) || null,
         defect_code: String(item?.defect_code ?? "").trim(),
         defect_name: String(item?.defect_name ?? "").trim(),
-        quantity: Math.max(0, Math.trunc(Number(item?.quantity ?? item?.qty ?? 0) || 0)),
+        quantity: can ? (validProcessQuantity(item?.quantity ?? item?.qty ?? 0, "CAN") ? quantityUnits(item?.quantity ?? item?.qty ?? 0, "CAN") / 100 : null) : Math.max(0, Math.trunc(Number(item?.quantity ?? item?.qty ?? 0) || 0)),
     };
 }
 
-function getJsonMachineDefects(line) {
+function getJsonMachineDefects(line, processId) {
     return parseDefectsJson(line?.defects_json)
-        .map(normalizeMachineDefect)
+        .map((item) => normalizeMachineDefect(item, processId))
         .filter((item) => item.quantity > 0);
 }
 
-function mergeMachineDefects(lines, defects, eventDefects) {
+function mergeMachineDefects(lines, defects, eventDefects, processId) {
     const byLine = new Map();
     for (const defect of defects || []) {
         const key = Number(defect.machine_line_id);
@@ -104,15 +134,15 @@ function mergeMachineDefects(lines, defects, eventDefects) {
         const eventChildDefects = byEvent.get(Number(line.machine_event_id)) || [];
         return {
             ...line,
-            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : getJsonMachineDefects(line)),
+            defects: childDefects.length ? childDefects : (eventChildDefects.length ? eventChildDefects : getJsonMachineDefects(line, processId)),
         };
     });
 }
 
-function enrichMachineLines(lines) {
+function enrichMachineLines(lines, processId) {
     return (lines || []).map((line) => ({
         ...line,
-        defects: getJsonMachineDefects(line),
+        defects: getJsonMachineDefects(line, processId),
     }));
 }
 
@@ -182,18 +212,15 @@ async function attachPendingChildren(items) {
     return items.map((item) => {
         const defectsForReport = byDefect.get(Number(item.id)) || [];
         const deductionsForReport = byDeduction.get(Number(item.id)) || [];
-        const machinesForReport = enrichMachineLines(byMachine.get(Number(item.id)) || []);
-        const detailNg = defectsForReport.reduce((sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity) || 0)), 0);
-        const ttNg = Math.max(0, Math.trunc(Number(item.tt_ng) || 0));
+        const machinesForReport = enrichMachineLines(byMachine.get(Number(item.id)) || [], item.process_id);
+        const ngFields = ngDetailFields(item, defectsForReport);
         return normalizeReportTimestamps({
             ...item,
             ...(machinesForReport.length ? deriveMachineKpiFields(item, machinesForReport) : {}),
             defects: defectsForReport,
             deductions: normalizeDeductions(deductionsForReport),
             machine_lines: machinesForReport,
-            ng_detail_total: detailNg,
-            ng_unclassified: Math.max(0, ttNg - detailNg),
-            ng_detail_complete: detailNg === ttNg
+            ...ngFields
         });
     });
 }
@@ -207,11 +234,11 @@ module.exports = {
         const includeMeta = filters.include_meta !== false && filters.include_meta !== 0;
         const [countRows, items, processes, previousCount] = await Promise.all([
             query(db, `SELECT COUNT(*) AS total FROM production_reports_temp pr JOIN workers w ON pr.worker_id=w.id JOIN users u ON w.user_id=u.id JOIN processes p ON pr.process_id=p.id WHERE ${where}`, params),
-            query(db, `SELECT pr.*,w.user_id,w.worker_code,u.full_name,p.process_name,p.process_code FROM production_reports_temp pr JOIN workers w ON pr.worker_id=w.id JOIN users u ON w.user_id=u.id JOIN processes p ON pr.process_id=p.id WHERE ${where} ORDER BY pr.work_date DESC, pr.created_at ASC, pr.id ASC LIMIT ? OFFSET ?`, [...params, pageSize, offset]),
+            query(db, `SELECT pr.*,w.user_id,w.worker_code,u.full_name,p.process_name,p.process_code,${pendingDuplicateCountSql} AS duplicate_count FROM production_reports_temp pr JOIN workers w ON pr.worker_id=w.id JOIN users u ON w.user_id=u.id JOIN processes p ON pr.process_id=p.id WHERE ${where} ORDER BY pr.work_date DESC, pr.created_at ASC, pr.id ASC LIMIT ? OFFSET ?`, [...params, pageSize, offset]),
             includeMeta ? getProcessOptions(managerId, isAdmin) : Promise.resolve([]),
             includeMeta ? getPreviousPendingCount(managerId, isAdmin) : Promise.resolve(0)
         ]);
-        const enrichedItems = await attachPendingChildren(items);
+        const enrichedItems = await attachPendingChildren(items.map(attachDuplicateFlag));
         return { items: enrichedItems, pagination: paginationMeta({page,pageSize,total:Number(countRows?.[0]?.total||0)}), processes, previous_count: previousCount };
     },
     async getApproved(managerId, filters = {}, isAdmin = false) {
@@ -235,7 +262,7 @@ module.exports = {
                 byReport.get(id).push(line);
             }
             enrichedItems = items.map((item) => {
-                const lines = enrichMachineLines(byReport.get(Number(item.id)) || []);
+                const lines = enrichMachineLines(byReport.get(Number(item.id)) || [], item.process_id);
                 return normalizeReportTimestamps({
                     ...item,
                     ...(lines.length ? deriveMachineKpiFields(item, lines) : {}),
@@ -251,28 +278,20 @@ module.exports = {
         return query(db, `SELECT DISTINCT DATE(work_date) AS date FROM production_reports_temp WHERE status IN ('pending','need_fix') ORDER BY date DESC`);
     },
     async getByDate(date, managerId = null) {
-        const params = [date, date];
+        const params = [date];
         const scope = managerId
             ? "AND EXISTS (SELECT 1 FROM manager_processes mp WHERE mp.process_id=pr.process_id AND mp.manager_id=?)"
             : "";
         if (managerId) params.push(managerId);
-        return query(db, `SELECT pr.*,w.worker_code,u.full_name,p.process_name,
-                                CASE WHEN dup.duplicate_count>1 THEN 1 ELSE 0 END AS is_duplicate,
-                                COALESCE(dup.duplicate_count,1) AS duplicate_count
+        const rows = await query(db, `SELECT pr.*,w.worker_code,u.full_name,p.process_name,
+                                ${pendingDuplicateCountSql} AS duplicate_count
                            FROM production_reports_temp pr
                            JOIN workers w ON pr.worker_id=w.id
                            JOIN users u ON w.user_id=u.id
                            JOIN processes p ON pr.process_id=p.id
-                           LEFT JOIN (
-                               SELECT worker_id,work_date,shift,machine_no,product_name,COUNT(*) AS duplicate_count
-                                 FROM production_reports_temp
-                                WHERE work_date=? AND status IN ('pending','need_fix')
-                                GROUP BY worker_id,work_date,shift,machine_no,product_name
-                           ) dup ON dup.worker_id=pr.worker_id AND dup.work_date=pr.work_date AND dup.shift=pr.shift
-                                AND COALESCE(dup.machine_no,'')=COALESCE(pr.machine_no,'')
-                                AND COALESCE(dup.product_name,'')=COALESCE(pr.product_name,'')
                           WHERE pr.work_date=? AND pr.status IN ('pending','need_fix') ${scope}
                           ORDER BY pr.created_at ASC`, params);
+        return rows.map(attachDuplicateFlag);
     },
     // options.skipChildRows: the caller supplies its own defects/deductions (edit payload) and does not read these two
     // child lists, so they are not fetched (two fewer TiDB subrequests on Cloudflare Workers).
@@ -284,16 +303,15 @@ module.exports = {
                 options.skipChildRows===true?Promise.resolve([]):query(db,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_temp_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.temp_report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]),
                 getTempMachineLines(id)
             ]);
-            const detailNg = (defects || []).reduce((sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity) || 0)), 0);
-            const ttNg = Math.max(0, Math.trunc(Number(rows[0].tt_ng) || 0));
+            const ngFields = ngDetailFields(rows[0], (defects || []));
             // Machine-based pending reports keep their authoritative time and
             // standard snapshots on production_temp_machine_lines. The parent
             // row can have standard_output=0 for multi-machine reports, so
             // enrich the detail response from those saved line snapshots.
-            const enrichedMachineLines = mergeMachineDefects(machineLines,[],[]);
+            const enrichedMachineLines = mergeMachineDefects(machineLines,[],[],rows[0].process_id);
             const kpiFields=deriveMachineKpiFields(rows[0],enrichedMachineLines);
             const enriched={...rows[0],...kpiFields,machine_lines:enrichedMachineLines};
-            return normalizeReportTimestamps({...enriched,defects:mergeDefects(rows[0],defects,machineLines),worker_defects:workerDeclaredDefects(defects),deductions:normalizeDeductions(deductions),ng_detail_total:detailNg,ng_unclassified:Math.max(0,ttNg-detailNg),ng_detail_complete:detailNg===ttNg});
+            return normalizeReportTimestamps({...enriched,defects:mergeDefects(rows[0],defects,machineLines),worker_defects:workerDeclaredDefects(defects,rows[0]),deductions:normalizeDeductions(deductions),...ngFields});
         }
 
         const approvedRows=await query(db,`SELECT pr.*,w.worker_code,u.full_name,p.process_name,p.process_code,reviewer.full_name AS reviewer_name FROM production_reports pr LEFT JOIN workers w ON pr.worker_id=w.id LEFT JOIN users u ON w.user_id=u.id LEFT JOIN processes p ON pr.process_id=p.id LEFT JOIN users reviewer ON reviewer.id=pr.reviewed_by WHERE pr.id=? AND pr.status='approved' LIMIT 1`,[id]);
@@ -304,11 +322,10 @@ module.exports = {
             query(db,`SELECT d.id,d.deduction_type_id,dt.deduction_code,dt.deduction_name,d.hours FROM production_report_deductions d LEFT JOIN deduction_types dt ON dt.id=d.deduction_type_id WHERE d.report_id=? ORDER BY COALESCE(dt.sort_order,999999),d.id`,[id]).catch(e => { console.warn('APPROVED DETAIL DEDUCTION FALLBACK:',e?.message||e); return []; }),
             query(db,`SELECT ml.* FROM production_report_machine_lines ml WHERE ml.report_id=? ORDER BY ml.id`,[id]).catch(e => { console.warn('APPROVED DETAIL MACHINE FALLBACK:',e?.message||e); return []; })
         ]);
-        const detailNg = (defects || []).reduce((sum, row) => sum + Math.max(0, Math.trunc(Number(row.quantity) || 0)), 0);
-        const ttNg = Math.max(0, Math.trunc(Number(approved.tt_ng) || 0));
-        const enrichedMachineLines = mergeMachineDefects(machineLines,[],[]);
+        const ngFields = ngDetailFields(approved, (defects || []));
+        const enrichedMachineLines = mergeMachineDefects(machineLines,[],[],approved.process_id);
         const kpiFields = deriveMachineKpiFields(approved, enrichedMachineLines);
-        return normalizeReportTimestamps({...approved,...(enrichedMachineLines.length ? kpiFields : {}),defects:mergeDefects(approved,defects,machineLines),worker_defects:workerDeclaredDefects(defects),deductions:normalizeDeductions(deductions),machine_lines:enrichedMachineLines,ng_detail_total:detailNg,ng_unclassified:Math.max(0,ttNg-detailNg),ng_detail_complete:detailNg===ttNg,report_type:'approved'});
+        return normalizeReportTimestamps({...approved,...(enrichedMachineLines.length ? kpiFields : {}),defects:mergeDefects(approved,defects,machineLines),worker_defects:workerDeclaredDefects(defects,approved),deductions:normalizeDeductions(deductions),machine_lines:enrichedMachineLines,...ngFields,report_type:'approved'});
     },
     async canManageReport(reportId, managerId, isAdmin=false) {
         if(isAdmin) return true;

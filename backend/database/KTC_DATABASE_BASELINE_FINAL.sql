@@ -377,13 +377,14 @@ CREATE TABLE production_temp_machine_lines (
   machine_standard_id BIGINT NULL,
   product_code VARCHAR(255) NOT NULL,
   machine_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
+  actual_time_hours DECIMAL(12,4) NULL DEFAULT NULL,
   standard_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   standard_time_seconds DECIMAL(18,6) NULL,
   standard_source VARCHAR(64) NULL,
   exclude_kqd_from_tt TINYINT(1) NOT NULL DEFAULT 0,
   ok_quantity BIGINT NOT NULL DEFAULT 0,
   ng_quantity BIGINT NOT NULL DEFAULT 0,
-  maximum_output DECIMAL(18,6) NOT NULL DEFAULT 0,
+  maximum_output DECIMAL(18,6) NULL DEFAULT NULL,
   deduction_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
   deductions_json JSON NULL,
   counted_output DECIMAL(18,6) NOT NULL DEFAULT 0,
@@ -409,13 +410,14 @@ CREATE TABLE production_report_machine_lines (
   machine_standard_id BIGINT NULL,
   product_code VARCHAR(255) NOT NULL,
   machine_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
+  actual_time_hours DECIMAL(12,4) NULL DEFAULT NULL,
   standard_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   standard_time_seconds DECIMAL(18,6) NULL,
   standard_source VARCHAR(64) NULL,
   exclude_kqd_from_tt TINYINT(1) NOT NULL DEFAULT 0,
   ok_quantity BIGINT NOT NULL DEFAULT 0,
   ng_quantity BIGINT NOT NULL DEFAULT 0,
-  maximum_output DECIMAL(18,6) NOT NULL DEFAULT 0,
+  maximum_output DECIMAL(18,6) NULL DEFAULT NULL,
   deduction_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
   deductions_json JSON NULL,
   counted_output DECIMAL(18,6) NOT NULL DEFAULT 0,
@@ -9981,7 +9983,7 @@ WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ','
  '26','M26','MAY26','MAY-26','MACHINE26','MACHINE-26');
 
 UPDATE machines m JOIN processes p ON p.id = m.process_id
-SET m.max_workers_per_machine = 4, m.output_basis = 'MACHINE'
+SET m.max_workers_per_machine = 2, m.output_basis = 'MACHINE'
 WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ',''),'MÁY','MAY')) IN
 ('5','05','M5','M05','MAY5','MAY05','MAY-5','MACHINE5','MACHINE-5',
  '6','06','M6','M06','MAY6','MAY06','MAY-6','MACHINE6','MACHINE-6',

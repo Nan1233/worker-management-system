@@ -290,8 +290,15 @@ function excelOperationModeLabel(value) {
 
 function reportSnapshot(report, settings = {}) {
   const sx3 = normalize(report.process_code) === 'SX3' || Number(report.process_id) === 9;
-  // SX3 must use saved report fields, not a legacy derived calculation snapshot.
-  const metrics = sx3 ? calculateProductionMetrics(report, settings) : report.calculationSnapshot || calculateProductionMetrics(report, settings);
+  const maiDo = ['MAI','DO'].includes(normalize(report.process_code));
+  // MAI/DO and SX3 derive all exported metrics consistently from saved report fields.
+  const gcMachine = normalize(report.process_code) === 'GC'
+    && normalize(report.operation_mode) === 'MACHINE';
+  // A persisted parent calculation snapshot may predate worker-machine line
+  // accounting. Recalculate GC MACHINE from approved line inputs, not physical KPIs.
+  const metrics = sx3 || maiDo || gcMachine || ['XLBV','K2'].includes(normalize(report.process_code))
+    ? calculateProductionMetrics(report, settings)
+    : report.calculationSnapshot || calculateProductionMetrics(report, settings);
   // Some approved legacy reports have deduction_time=0 even though their
   // persisted deduction details contain hours. Keep the approved DB snapshot
   // unchanged, but make the exported total agree with those detail columns.
@@ -302,7 +309,7 @@ function reportSnapshot(report, settings = {}) {
   const detailDeductionHours = isGcMachine ? 0 : reportDetailItems(report, report.process_code, 'deduction')
     .reduce((sum, item) => sum + Math.max(0, detailValue(item, 'deduction') || 0), 0);
   const reportedDeductionHours = asNumber(metrics.deductionTime);
-  const exportDeductionHours = !isGcMachine && detailDeductionHours > 0
+  const exportDeductionHours = normalize(report.process_code) !== 'K2' && !isGcMachine && detailDeductionHours > 0
     && (reportedDeductionHours === null || Math.abs(reportedDeductionHours) < 0.000001)
     ? detailDeductionHours : reportedDeductionHours;
   // Source-of-truth rule: effective work time, output, and the hourly
@@ -330,6 +337,7 @@ function reportSnapshot(report, settings = {}) {
     enteredOutput: metrics.enteredOutput,
     output: metrics.adjustedOutput,
     outputPerHour: metrics.outputPerHour,
+    plannedOutput: metrics.plannedOutput,
     achievement: metrics.achievement,
     ngRate: metrics.ngRate,
     status: asText(report.status),
@@ -1013,6 +1021,7 @@ function renderProcessSheet(workbook, code, processConfig, processData, yearMont
       if (isPercent) cell.numFmt = '0%';
       else if (isDuration) cell.numFmt = '#,##0.00';
       else if (column.format === NUMBER_FORMATS.DATE) cell.numFmt = NUMBER_FORMATS.DATE;
+      else if (code === 'CAN' && (['enteredOutput','output','ok','ng'].includes(column.key) || column.group === 'defect')) cell.numFmt = NUMBER_FORMATS.DECIMAL;
       else if (typeof value === 'number' || cell.value?.formula) cell.numFmt = '#,##0';
       else if (column.format) cell.numFmt = resolvedNumberFormat(value, column.format);
       const numericValue = typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -1163,15 +1172,31 @@ function addSummary(workbook, payload, yearMonth) {
     const totals = reports.reduce((sum, report) => {
       const itemSettings = settingsForReport(report, settings, processData.formulaSettingsByDate || {});
       const item = reportSnapshot(report, itemSettings);
-      sum.working += item.workingTime || 0;
-      sum.actual += item.actualTime || 0;
-      sum.deduction += item.deductionTime || 0;
-      sum.ok += item.ok || 0;
-      sum.ng += item.ng || 0;
-      sum.output += item.output || 0;
+      if (code === 'XLBV' || code === 'SX3') {
+        // A missing approved value is not zero. An unresolved XLBV mapping
+        // invalidates the whole monthly projection, including its time totals.
+        const unresolved = code === 'XLBV' && item.training === null;
+        for (const [key, field] of Object.entries({
+          working: 'workingTime', actual: 'actualTime', deduction: 'deductionTime',
+          ok: 'ok', ng: 'ng', output: 'output'
+        })) {
+          const value = item[field];
+          sum[key] = unresolved || sum[key] === null || !Number.isFinite(value)
+            ? null : sum[key] + value;
+        }
+      } else {
+        sum.working += item.workingTime || 0;
+        sum.actual += item.actualTime || 0;
+        sum.deduction += item.deductionTime || 0;
+        sum.ok += item.ok || 0;
+        sum.ng += item.ng || 0;
+        sum.output += item.output || 0;
+      }
       return sum;
     }, { working: 0, actual: 0, deduction: 0, ok: 0, ng: 0, output: 0 });
-    const values = [config.title, reports.length, employees.size, totals.working, totals.actual, totals.deduction, totals.ok, totals.ng, totals.output, totals.ok + totals.ng > 0 ? totals.ng / (totals.ok + totals.ng) : null];
+    // Dedicated CVK records are attendance/work types, not product totals.
+    if (code === 'CVK') { totals.ok = null; totals.ng = null; totals.output = null; }
+    const values = [config.title, reports.length, employees.size, totals.working, totals.actual, totals.deduction, totals.ok, totals.ng, totals.output, totals.ok !== null && totals.ng !== null && totals.ok + totals.ng > 0 ? totals.ng / (totals.ok + totals.ng) : null];
     values.forEach((value, index) => {
       const cell = sheet.getCell(rowNumber, index + 1);
       cell.value = value;
@@ -1209,17 +1234,23 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       const item = reportSnapshot(report, itemSettings);
       const detailDeduction = reportDetailItems(report, code, 'deduction')
         .reduce((sum, value) => sum + (detailValue(value, 'deduction') || 0), 0);
-      const detailNg = reportDetailItems(report, code, 'defect')
-        .reduce((sum, value) => sum + (detailValue(value, 'defect') || 0), 0);
+      const defectItems = reportDetailItems(report, code, 'defect');
+      const strictNg = code === 'XLBV' || code === 'SX3';
+      const validNg = require('../../shared/productionMetricPrimitives.cjs').validProcessQuantity;
+      const detailNg = strictNg && defectItems.some(value => !validNg(
+        value?.defect_quantity ?? value?.ng_quantity ?? value?.quantity ?? value?.qty ?? value?.value, code))
+        ? null : defectItems.reduce((sum, value) => sum + (detailValue(value, 'defect') || 0), 0);
       // The reconciliation sheet audits approved DB snapshots, not the
       // corrected display total in the process sheet. Surface legacy
       // inconsistencies so they can be repaired at their source.
       const approvedDeduction = asNumber(report.calculationSnapshot?.deductionTime
         ?? calculateProductionMetrics(report, itemSettings).deductionTime) || 0;
       const deductionDiff = approvedDeduction - detailDeduction;
-      const ngDiff = (item.ng || 0) - detailNg;
-      const ok = Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
-      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,item.ng,detailNg,ngDiff,ok?'OK':'LỆCH'];
+      // Unknown approved NG must not reconcile as zero even when details sum to zero.
+      const approvedNg = item.ng == null || !Number.isFinite(item.ng) ? null : item.ng;
+      const ngDiff = approvedNg === null || detailNg === null ? null : approvedNg - detailNg;
+      const ok = ngDiff !== null && Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
+      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,approvedNg,detailNg,ngDiff,ok?'OK':ngDiff===null?'CHƯA XĐ':'LỆCH'];
       values.forEach((value, index) => {
         const cell = sheet.getCell(rowNumber, index + 1);
         cell.value = value;
@@ -1340,7 +1371,7 @@ function typeIdFromSyncKey(key) {
   return match ? Number(match[1]) : null;
 }
 
-function syncOriginalPatch(report) {
+function syncOriginalPatch(report, code) {
   return {
     work_date: dateKey(report.work_date),
     worker_code: asText(report.worker_code),
@@ -1351,7 +1382,7 @@ function syncOriginalPatch(report) {
     product_name: asText(report.product_name),
     training_percent: Number.isFinite(Number(report.training_percent)) ? Number(report.training_percent) : 100,
     actual_time: asNumber(report.actual_time),
-    tt_ok: asInteger(report.tt_ok),
+    tt_ok: code === 'CAN' ? asNumber(report.tt_ok) : asInteger(report.tt_ok),
     note: asText(report.note),
     deductions: (report.deductions || []).map((item) => ({
       deduction_type_id: detailId(item, 'deduction'),
@@ -1403,7 +1434,7 @@ function addExcelDbSyncMetadata(workbook, code, processConfig, processData, year
   });
   sheet.addRow(['report_id', 'expected_updated_at', 'operation_mode', 'original_json']);
   for (const report of processData?.reports || []) {
-    const original = syncOriginalPatch(report);
+    const original = syncOriginalPatch(report, code);
     const row = exportedRows.get(Number(report.id));
     if (!row) throw new Error(`Không tìm thấy dòng Excel của báo cáo ${report.id}`);
     const current = currentByKey(dataSheet, row, editable);

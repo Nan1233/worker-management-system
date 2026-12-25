@@ -1,3 +1,6 @@
+const { getProcessMachinePolicy } = require('../domain/processMachinePolicy');
+const { validateK2Hours } = require('../../shared/inspectionK2Workbook.cjs');
+const { validProcessQuantity } = require('../../shared/productionMetricPrimitives.cjs');
 const APPROVED_SNAPSHOT_SCHEMA_VERSION = 2;
 
 const REPORT_FIELDS = [
@@ -104,7 +107,9 @@ async function loadApprovedAggregateSnapshot({ reportId, executor = null, preloa
     });
   }
 
+  const accounting=await require('./gcAccountingSnapshotService').loadGcAccounting(activeExecutor.promise?activeExecutor.promise():activeExecutor,reports[0],machineLines);
   return {
+    ...(accounting===undefined?{}:{gc_accounting:accounting}),
     schemaVersion: APPROVED_SNAPSHOT_SCHEMA_VERSION,
     report: sanitizeReport(reports[0]),
     defects: defects.map((row) => ({
@@ -167,13 +172,15 @@ function validateApprovedVersionSnapshot(value) {
   if (issues.length) return { valid: false, schemaVersion, issues };
 
   const report = snapshot.report;
+  const can = Number(report.process_id) === 8;
+  const validQuantity = value => can ? validProcessQuantity(value, 'CAN') : finiteNonNegative(value);
   for (const field of ['id','worker_id','process_id']) {
     if (!Number.isInteger(Number(report[field])) || Number(report[field]) <= 0) {
       pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `report.${field}`, `${field} không hợp lệ`);
     }
   }
   for (const field of ['standard_output','actual_output','tt_ok','tt_ng','total_time','actual_time','deduction_time']) {
-    if (!finiteNonNegative(report[field])) pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `report.${field}`, `${field} phải là số không âm`);
+    if (!(['actual_output','tt_ok','tt_ng'].includes(field) ? validQuantity(report[field]) : finiteNonNegative(report[field]))) pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `report.${field}`, `${field} phải là số không âm`);
   }
   if (!isMachineMode(report) && !positiveIntegerOrNull(report.standard_version_id)) {
     pushIssue(issues, 'ROLLBACK_MISSING_STANDARD_SNAPSHOT', 'report.standard_version_id', 'standard_version_id không hợp lệ');
@@ -191,7 +198,7 @@ function validateApprovedVersionSnapshot(value) {
   }
 
   snapshot.defects.forEach((item, index) => {
-    if (!item || !Number.isInteger(Number(item.defect_type_id)) || Number(item.defect_type_id) <= 0 || !finiteNonNegative(item.quantity)) {
+    if (!item || !Number.isInteger(Number(item.defect_type_id)) || Number(item.defect_type_id) <= 0 || !validQuantity(item.quantity)) {
       pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `defects[${index}]`, 'Defect snapshot không hợp lệ');
     }
   });
@@ -200,6 +207,29 @@ function validateApprovedVersionSnapshot(value) {
       pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `deductions[${index}]`, 'Deduction snapshot không hợp lệ');
     }
   });
+
+  // Explicit K2 snapshots must preserve the independent V/W/E/F contract.
+  if (getProcessMachinePolicy(report.process_id).code === 'K2') {
+    const k2 = validateK2Hours(report);
+    const numeric = value => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
+    const same = (value, expected) => Number.isFinite(numeric(value)) && Math.abs(numeric(value) - numeric(expected)) <= .02;
+    if (!k2.valid) pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', 'report.extra_data', 'Giờ Kiểm 2 V/W/E/F không hợp lệ');
+    if (!k2.legacy && k2.valid) {
+      if (![report.tt_ok, report.tt_ng, report.actual_output].every(v => validProcessQuantity(v, 'K2')) ||
+          Number(report.actual_output) !== Number(report.tt_ok) + Number(report.tt_ng)) {
+        pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', 'report.actual_output', 'Sản lượng Kiểm 2 không hợp lệ');
+      }
+      if (isMachineMode(report)) {
+        const line = snapshot.machineLines[0]?.line;
+        if (snapshot.machineLines.length !== 1 || !line ||
+            !same(line.machine_time_hours, report.total_time) ||
+            !same(line.deduction_time_hours, report.deduction_time) ||
+            Number(report.actual_time) <= 0) {
+          pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', 'machineLines', 'Giờ máy Kiểm 2 không khớp snapshot');
+        }
+      }
+    }
+  }
 
   const seenLineKeys = new Set();
   snapshot.machineLines.forEach((entry, index) => {
@@ -215,7 +245,7 @@ function validateApprovedVersionSnapshot(value) {
       pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `machineLines[${index}].line`, 'Thiếu machine_code/product_code');
     }
     for (const field of ['machine_time_hours','standard_output','maximum_output','deduction_time_hours','counted_output','earned_standard_hours','ok_quantity','ng_quantity']) {
-      if (!finiteNonNegative(line[field])) pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `machineLines[${index}].line.${field}`, `${field} phải là số không âm`);
+      if (!(['ok_quantity','ng_quantity','counted_output'].includes(field) ? validQuantity(line[field]) : finiteNonNegative(line[field]))) pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `machineLines[${index}].line.${field}`, `${field} phải là số không âm`);
     }
     if (!positiveIntegerOrNull(line.machine_event_id)) pushIssue(issues, 'ROLLBACK_EVENT_LINK_UNKNOWN', `machineLines[${index}].line.machine_event_id`, 'machine_event_id không hợp lệ');
     if (!positiveIntegerOrNull(line.standard_version_id) || line.standard_version_id === null || line.standard_version_id === undefined || line.standard_version_id === '') {
@@ -223,7 +253,7 @@ function validateApprovedVersionSnapshot(value) {
     }
     if (!positiveIntegerOrNull(line.machine_standard_id)) pushIssue(issues, 'ROLLBACK_MISSING_STANDARD_SNAPSHOT', `machineLines[${index}].line.machine_standard_id`, 'machine_standard_id machine line không hợp lệ');
     entry.defects.forEach((defect, defectIndex) => {
-      if (!defect || !String(defect.defect_code || '').trim() || !finiteNonNegative(defect.quantity)) {
+      if (!defect || !String(defect.defect_code || '').trim() || !validQuantity(defect.quantity)) {
         pushIssue(issues, 'ROLLBACK_SNAPSHOT_INVALID', `machineLines[${index}].defects[${defectIndex}]`, 'Machine defect snapshot không hợp lệ');
       }
     });
@@ -294,7 +324,7 @@ const SNAPSHOT_NUMERIC_COMPARE_FIELDS = new Set([
   'ok_quantity','ng_quantity','maximum_output','deduction_time_hours',
   // DECIMAL machine-line columns: TiDB returns '8.0000' / '12.500000' strings, the target snapshot
   // holds numbers, so these must be compared numerically (fixes false post-restore mismatches).
-  'machine_time_hours','standard_time_seconds',
+  'machine_time_hours','standard_time_seconds','group_version','worker_total_hours','worker_deduction_hours','physical_deduction_hours','physical_counted_output','physical_total_output','physical_ok_quantity','physical_ng_quantity',
   'counted_output','earned_standard_hours','sort_order'
 ]);
 

@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS machines (
   machine_code VARCHAR(120) NOT NULL,
   machine_name VARCHAR(255) NOT NULL,
   exclude_kqd_from_tt TINYINT(1) NOT NULL DEFAULT 0,
+  gc_kqd_first_enabled TINYINT NOT NULL DEFAULT 0,
   is_automatic TINYINT(1) NOT NULL DEFAULT 0,
   max_workers_per_machine INT NOT NULL DEFAULT 1,
   output_basis VARCHAR(20) NOT NULL DEFAULT 'PRODUCT',
@@ -185,8 +186,8 @@ CREATE TABLE IF NOT EXISTS production_reports_temp (
   training_percent_snapshot DECIMAL(7,2) NULL,
   exclude_kqd_from_tt_snapshot TINYINT(1) NULL,
   actual_output DECIMAL(18,6) NOT NULL DEFAULT 0,
-  tt_ok BIGINT NOT NULL DEFAULT 0,
-  tt_ng BIGINT NOT NULL DEFAULT 0,
+  tt_ok DECIMAL(21,2) NOT NULL DEFAULT 0,
+  tt_ng DECIMAL(21,2) NOT NULL DEFAULT 0,
   kqd_dap_lai BIGINT NOT NULL DEFAULT 0,
   kqd_tuot BIGINT NOT NULL DEFAULT 0,
   vo_do_long BIGINT NOT NULL DEFAULT 0,
@@ -210,7 +211,12 @@ CREATE TABLE IF NOT EXISTS production_reports_temp (
   approved_at DATETIME NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  ktc_gc_group_prefix VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci GENERATED ALWAYS AS (LEFT(JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')),128)) VIRTUAL,
+  ktc_mai_group_prefix VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci GENERATED ALWAYS AS (LEFT(JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')),128)) VIRTUAL,
   PRIMARY KEY (id),
+  KEY idx_ktc_worker_request (worker_id, client_request_id),
+  KEY idx_ktc_gc_group (worker_id, ktc_gc_group_prefix),
+  KEY idx_ktc_mai_group (worker_id, ktc_mai_group_prefix),
   KEY idx_prt_worker_date (worker_id, work_date),
   KEY idx_prt_process_date (process_id, work_date, status),
   KEY idx_prt_status_created (status, created_at),
@@ -248,8 +254,8 @@ CREATE TABLE IF NOT EXISTS production_reports (
   training_percent_snapshot DECIMAL(7,2) NULL,
   exclude_kqd_from_tt_snapshot TINYINT(1) NULL,
   actual_output DECIMAL(18,6) NOT NULL DEFAULT 0,
-  tt_ok BIGINT NOT NULL DEFAULT 0,
-  tt_ng BIGINT NOT NULL DEFAULT 0,
+  tt_ok DECIMAL(21,2) NOT NULL DEFAULT 0,
+  tt_ng DECIMAL(21,2) NOT NULL DEFAULT 0,
   kqd_dap_lai BIGINT NOT NULL DEFAULT 0,
   kqd_tuot BIGINT NOT NULL DEFAULT 0,
   vo_do_long BIGINT NOT NULL DEFAULT 0,
@@ -283,7 +289,7 @@ CREATE TABLE IF NOT EXISTS production_temp_defects (
   id BIGINT NOT NULL AUTO_INCREMENT,
   temp_report_id BIGINT NOT NULL,
   defect_type_id BIGINT NOT NULL,
-  quantity BIGINT NOT NULL DEFAULT 0,
+  quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uq_temp_defect_once (temp_report_id, defect_type_id),
   KEY idx_temp_defect_report (temp_report_id),
@@ -294,7 +300,7 @@ CREATE TABLE IF NOT EXISTS production_report_defects (
   id BIGINT NOT NULL AUTO_INCREMENT,
   report_id BIGINT NOT NULL,
   defect_type_id BIGINT NOT NULL,
-  quantity BIGINT NOT NULL DEFAULT 0,
+  quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uq_report_defect_once (report_id, defect_type_id),
   KEY idx_report_defect_report (report_id),
@@ -354,12 +360,31 @@ CREATE TABLE IF NOT EXISTS report_edit_logs (
 
 -- ==================== 003_machine_and_session_schema.sql ====================
 -- KTC 003: Chi tiết nhiều máy, phiên đăng nhập và thông báo.
+-- Report edit proposals: lead/manager can create and maintain proposals without directly changing the pending report.
+CREATE TABLE IF NOT EXISTS report_edit_proposals (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    report_id BIGINT NOT NULL,
+    proposer_user_id BIGINT NOT NULL,
+    proposer_role VARCHAR(20) NOT NULL,
+    reason VARCHAR(1000) NOT NULL,
+    proposed_data JSON NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_rep_edit_proposals_report (report_id),
+    KEY idx_rep_edit_proposals_user (proposer_user_id),
+    KEY idx_rep_edit_proposals_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS production_temp_machine_lines (
   id BIGINT NOT NULL AUTO_INCREMENT,
   temp_report_id BIGINT NOT NULL,
   machine_event_id BIGINT NULL,
   machine_id BIGINT NULL,
   machine_code VARCHAR(100) NOT NULL,
+  participation_start_at DATETIME(3) NULL,
+  participation_end_at DATETIME(3) NULL,
   product_standard_id BIGINT NULL,
   standard_version_id BIGINT NULL,
   machine_standard_id BIGINT NULL,
@@ -369,8 +394,8 @@ CREATE TABLE IF NOT EXISTS production_temp_machine_lines (
   standard_time_seconds DECIMAL(18,6) NULL,
   standard_source VARCHAR(64) NULL,
   exclude_kqd_from_tt TINYINT(1) NOT NULL DEFAULT 0,
-  ok_quantity BIGINT NOT NULL DEFAULT 0,
-  ng_quantity BIGINT NOT NULL DEFAULT 0,
+  ok_quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
+  ng_quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
   maximum_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   deduction_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
   deductions_json JSON NULL,
@@ -392,6 +417,8 @@ CREATE TABLE IF NOT EXISTS production_report_machine_lines (
   machine_event_id BIGINT NULL,
   machine_id BIGINT NULL,
   machine_code VARCHAR(100) NOT NULL,
+  participation_start_at DATETIME(3) NULL,
+  participation_end_at DATETIME(3) NULL,
   product_standard_id BIGINT NULL,
   standard_version_id BIGINT NULL,
   machine_standard_id BIGINT NULL,
@@ -401,8 +428,8 @@ CREATE TABLE IF NOT EXISTS production_report_machine_lines (
   standard_time_seconds DECIMAL(18,6) NULL,
   standard_source VARCHAR(64) NULL,
   exclude_kqd_from_tt TINYINT(1) NOT NULL DEFAULT 0,
-  ok_quantity BIGINT NOT NULL DEFAULT 0,
-  ng_quantity BIGINT NOT NULL DEFAULT 0,
+  ok_quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
+  ng_quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
   maximum_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   deduction_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
   deductions_json JSON NULL,
@@ -420,6 +447,18 @@ CREATE TABLE IF NOT EXISTS production_report_machine_lines (
 
 -- ==================== 022_shared_machine_accounting_20260812.sql ====================
 -- Physical machine truth for shared-machine accounting. Worker credit remains on report machine lines.
+CREATE TABLE IF NOT EXISTS gc_worker_report_groups (
+  worker_id BIGINT NOT NULL,
+  gc_group_request_id VARBINARY(480) NOT NULL,
+  process_id BIGINT NOT NULL,
+  work_date DATE NOT NULL,
+  shift VARCHAR(20) NOT NULL,
+  worker_total_hours DECIMAL(12,4) NULL,
+  worker_deduction_hours DECIMAL(12,4) NULL,
+  group_version BIGINT NOT NULL DEFAULT 1,
+  PRIMARY KEY (worker_id, gc_group_request_id)
+);
+
 CREATE TABLE IF NOT EXISTS machine_production_events (
   id BIGINT NOT NULL AUTO_INCREMENT,
   process_id BIGINT NOT NULL,
@@ -433,6 +472,7 @@ CREATE TABLE IF NOT EXISTS machine_production_events (
   physical_counted_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   physical_total_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   machine_time_hours DECIMAL(12,4) NOT NULL DEFAULT 0,
+  physical_deduction_hours DECIMAL(12,4) NULL,
   maximum_output DECIMAL(18,6) NOT NULL DEFAULT 0,
   standard_output DECIMAL(18,6) NOT NULL,
   standard_version_id BIGINT NULL,
@@ -474,7 +514,7 @@ CREATE TABLE IF NOT EXISTS production_temp_machine_defects (
   defect_type_id BIGINT NULL,
   defect_code VARCHAR(100) NOT NULL,
   defect_name VARCHAR(255) NULL,
-  quantity BIGINT NOT NULL DEFAULT 0,
+  quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uq_temp_machine_defect (machine_line_id, defect_code),
   KEY idx_temp_machine_defects_code (defect_code)
@@ -486,7 +526,7 @@ CREATE TABLE IF NOT EXISTS production_report_machine_defects (
   defect_type_id BIGINT NULL,
   defect_code VARCHAR(100) NOT NULL,
   defect_name VARCHAR(255) NULL,
-  quantity BIGINT NOT NULL DEFAULT 0,
+  quantity DECIMAL(21,2) NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   UNIQUE KEY uq_report_machine_defect (machine_line_id, defect_code),
   KEY idx_report_machine_defects_code (defect_code)
@@ -836,17 +876,6 @@ CREATE TABLE IF NOT EXISTS master_seed_runs (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS product_aliases (
-  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  process_id BIGINT NOT NULL,
-  alias_code VARCHAR(160) NOT NULL,
-  product_code VARCHAR(160) NOT NULL,
-  status VARCHAR(20) NOT NULL DEFAULT 'active',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_product_alias (process_id, alias_code),
-  KEY idx_product_alias_product (process_id, product_code)
-);
 
 CREATE TABLE IF NOT EXISTS product_standard_variants (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -1122,1573 +1151,10 @@ ON DUPLICATE KEY UPDATE machine_name=VALUES(machine_name), status='active' ;
 -- ============================================================================
 -- 3. ÁNH XẠ MÃ SẢN PHẨM
 -- ============================================================================
-INSERT INTO product_aliases (process_id, alias_code, product_code, status)
-SELECT p.id, s.alias_code, s.product_code, 'active'
-FROM (
-SELECT 'XLBV' AS `process_code`, 'YYU' AS `alias_code`, 'D01YYU' AS `product_code`, 'active' AS `status`
-UNION ALL
-SELECT 'XLBV', 'YYU NGOÀI', 'D01YYU', 'active'
-UNION ALL
-SELECT 'XLBV', '8500', '194838500', 'active'
-UNION ALL
-SELECT 'XLBV', '696', 'QC7-0696', 'active'
-UNION ALL
-SELECT 'XLBV', '696 VIA', 'QC7-0696', 'active'
-UNION ALL
-SELECT 'XLBV', '6396', 'QC7-6396', 'active'
-UNION ALL
-SELECT 'XLBV', '6396 VIA', 'QC7-6396', 'active'
-UNION ALL
-SELECT 'XLBV', '9665', 'QC7-9665', 'active'
-UNION ALL
-SELECT 'XLBV', 'J498', 'FE3-J498', 'active'
-UNION ALL
-SELECT 'XLBV', 'J498 VIA', 'FE3-J498', 'active'
-UNION ALL
-SELECT 'XLBV', 'L918', 'FE3-L918', 'active'
-UNION ALL
-SELECT 'XLBV', 'L919', 'FE3-L919', 'active'
-UNION ALL
-SELECT 'XLBV', 'E393', 'FE3-E393', 'active'
-UNION ALL
-SELECT 'XLBV', 'E393 VIA', 'FE3-E393', 'active'
-UNION ALL
-SELECT 'XLBV', 'E409', 'FE3-E409', 'active'
-UNION ALL
-SELECT 'XLBV', 'E409 VIA', 'FE3-E409', 'active'
-UNION ALL
-SELECT 'XLBV', 'E503', 'FE3-E503', 'active'
-UNION ALL
-SELECT 'XLBV', 'E503 VIA', 'FE3-E503', 'active'
-UNION ALL
-SELECT 'XLBV', '2252', 'T0372252', 'active'
-UNION ALL
-SELECT 'XLBV', '3035', 'T0373035', 'active'
-UNION ALL
-SELECT 'XLBV', '3031 DẬP MÁY', 'T0373031', 'active'
-UNION ALL
-SELECT 'XLBV', '3031 KHOAN', 'T0373031', 'active'
-UNION ALL
-SELECT 'XLBV', '2125 L2', 'T0372125', 'active'
-UNION ALL
-SELECT 'XLBV', '2165 L2', 'T0372165', 'active'
-UNION ALL
-SELECT 'XLBV', '2209 L2', 'T0372209', 'active'
-UNION ALL
-SELECT 'XLBV', 'LWL9', 'LWL9BCS', 'active'
-UNION ALL
-SELECT 'XLBV', 'LWL12', 'LWL12BCS', 'active'
-UNION ALL
-SELECT 'XLBV', 'S1 NGOÀI', '108 (S1)', 'active'
-UNION ALL
-SELECT 'XLBV', 'S6 NGOÀI', '007 (S6)', 'active'
-UNION ALL
-SELECT 'XLBV', 'S7 NGOÀI', 'Gasket lens (S7)', 'active'
-UNION ALL
-SELECT 'XLBV', '234', '234 (S14)', 'active'
-UNION ALL
-SELECT 'XLBV', 'S19', '256 (S19)', 'active'
-UNION ALL
-SELECT 'XLBV', '174', '174 (S24)', 'active'
-UNION ALL
-SELECT 'XLBV', '174 NGOÀI', '174 (S24)', 'active'
-UNION ALL
-SELECT 'XLBV', '175', '175 (S23)', 'active'
-UNION ALL
-SELECT 'XLBV', '175 NGOÀI', '175 (S23)', 'active'
-UNION ALL
-SELECT 'XLBV', '245', '245 (S20)', 'active'
-UNION ALL
-SELECT 'XLBV', '247', '247 (S22)', 'active'
-UNION ALL
-SELECT 'XLBV', 'S18', '107 (S18)', 'active'
-UNION ALL
-SELECT 'XLBV', 'S17', '108 (S17)', 'active'
-UNION ALL
-SELECT 'XLBV', '161', '161 (S11)', 'active'
-UNION ALL
-SELECT 'XLBV', 'S9', '228 (S9)', 'active'
-UNION ALL
-SELECT 'XLBV', 'SU530', '120950A (SU-530)', 'active'
-UNION ALL
-SELECT 'XLBV', 'SU520', '120818B (SU-520)', 'active'
-UNION ALL
-SELECT 'XLBV', 'SU8000', '121931 (SU-8000)', 'active'
-UNION ALL
-SELECT 'XLBV', 'SILENCER', '121922 (Silencer)', 'active'
-UNION ALL
-SELECT 'XLBV', 'BUTTON', '121921 (Button)', 'active'
-UNION ALL
-SELECT 'XLBV', 'CASE SEALING', '121655A (Case sealing)', 'active'
-UNION ALL
-SELECT 'XLBV', 'KEY', '121654 (Key rubber)', 'active'
-UNION ALL
-SELECT 'XLBV', 'TOP HOLDER', '121937 (Holder)', 'active'
-UNION ALL
-SELECT 'XLBV', '3749', '24A-3749 (Rubber feet)', 'active'
-UNION ALL
-SELECT 'XLBV', 'MR05', 'C-NFA0063MR05', 'active'
-UNION ALL
-SELECT 'XLBV', 'MR237', 'C-NDB0068MR237', 'active'
-UNION ALL
-SELECT 'XLBV', '3002', 'T0373002', 'active'
-UNION ALL
-SELECT 'XLBV', '6035', 'V3-006035 (Oring)', 'active'
-UNION ALL
-SELECT 'XLBV', '6036', 'V3-006036 (Base 5)', 'active'
-UNION ALL
-SELECT 'XLBV', '6037', 'V3-006037 (Base 4)', 'active'
-UNION ALL
-SELECT 'XLBV', '5243', 'LF5243', 'active'
-UNION ALL
-SELECT 'XLBV', '9436 NGOÀI', 'LY9436', 'active'
-UNION ALL
-SELECT 'XLBV', '7236 NGOÀI', 'LS7236', 'active'
-UNION ALL
-SELECT 'XLBV', '6E', 'D0006E', 'active'
-UNION ALL
-SELECT 'XLBV', 'UY', 'D008UY', 'active'
-UNION ALL
-SELECT 'XLBV', 'UY NGOÀI', 'D008UY', 'active'
-UNION ALL
-SELECT 'XLBV', '2SV NGOÀI', 'D002SV', 'active'
-UNION ALL
-SELECT 'XLBV', '2SV', 'D002SV', 'active'
-UNION ALL
-SELECT 'XLBV', '1404', 'LP1404', 'active'
-UNION ALL
-SELECT 'XLBV', '4408', 'LS4408', 'active'
-UNION ALL
-SELECT 'XLBV', '9295', 'LX9295', 'active'
-UNION ALL
-SELECT 'XLBV', '40001', 'P45840001', 'active'
-UNION ALL
-SELECT 'XLBV', '5004', 'P10255004', 'active'
-UNION ALL
-SELECT 'XLBV', '9906', 'P57049906', 'active'
-UNION ALL
-SELECT 'XLBV', '6900', 'P58966900', 'active'
-UNION ALL
-SELECT 'XLBV', '2402', 'P57692402', 'active'
-UNION ALL
-SELECT 'XLBV', '6004', 'P49746004', 'active'
-UNION ALL
-SELECT 'XLBV', '9024', 'P32679024', 'active'
-UNION ALL
-SELECT 'XLBV', '9902', 'P66869902', 'active'
-UNION ALL
-SELECT 'XLBV', '603', 'P62830603', 'active'
-UNION ALL
-SELECT 'XLBV', '4305', 'P56364305', 'active'
-UNION ALL
-SELECT 'XLBV', '6485 NGOÀI', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'XLBV', '6485', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'XLBV', '6486 NGOÀI', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'XLBV', '6486', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'XLBV', '6486 VN', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'XLBV', '6487', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'XLBV', '6487 NGOÀI', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'XLBV', '6488', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'XLBV', '6488 NGOÀI', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'XLBV', '6488 VN', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'XLBV', '6489', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'XLBV', '6489 NGOÀI', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'XLBV', '6490', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'XLBV', '6490 NGOÀI', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'XLBV', '6490 VN', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'XLBV', '6491', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'XLBV', '6491 NGOÀI', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'XLBV', '6492', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'XLBV', '6492 NGOÀI', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'XLBV', '6493', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'XLBV', '6493 NGOÀI', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'XLBV', '6494', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'XLBV', '6494 NGOÀI', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'XLBV', '6494 VN', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'XLBV', '6495', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'XLBV', '6495 NGOÀI', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'XLBV', '6495 VN', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'XLBV', '5091', 'FL4 5091', 'active'
-UNION ALL
-SELECT 'XLBV', '5092', 'FL4 5092', 'active'
-UNION ALL
-SELECT 'XLBV', '2421', '625542421', 'active'
-UNION ALL
-SELECT 'XLBV', '2431', '625542431', 'active'
-UNION ALL
-SELECT 'XLBV', '3311', '625543311', 'active'
-UNION ALL
-SELECT 'XLBV', '5120', '30375120', 'active'
-UNION ALL
-SELECT 'XLBV', '174-B1', '174 (S24)', 'active'
-UNION ALL
-SELECT 'XLBV', 'GRIP 50', 'Grip50', 'active'
-UNION ALL
-SELECT 'XLBV', 'TBN-47', 'TBN-47', 'active'
-UNION ALL
-SELECT 'XLBV', '0696 VIA', 'QC7-0696', 'active'
-UNION ALL
-SELECT 'XLBV', '5140', '30375140', 'active'
-UNION ALL
-SELECT 'XLBV', '6492 VN', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'XLBV', '9436', 'LY9436', 'active'
-UNION ALL
-SELECT 'XLBV', 'S1', '108 (S1)', 'active'
-UNION ALL
-SELECT 'XLBV', 'n23', 'D02N23', 'active'
-UNION ALL
-SELECT 'XLBV', 'Y225', 'FE2-Y225', 'active'
-UNION ALL
-SELECT 'XLBV', '9500', '74679500', 'active'
-UNION ALL
-SELECT 'XLBV', '80000', '74680000', 'active'
-UNION ALL
-SELECT 'XLBV', '9300', '74679300', 'active'
-UNION ALL
-SELECT 'XLBV', '7236#3', 'LS7236', 'active'
-UNION ALL
-SELECT 'XLBV', '2606 L2', 'D4-262606', 'active'
-UNION ALL
-SELECT 'XLBV', 'D02DFV', 'D02DFV', 'active'
-UNION ALL
-SELECT 'XLBV', 'GRIP SI', 'Grip SI', 'active'
-UNION ALL
-SELECT 'XLBV', '5150', '30375150', 'active'
-UNION ALL
-SELECT 'XLBV', '3901', 'P74593901', 'active'
-UNION ALL
-SELECT 'XLBV', '4001', 'P74594001', 'active'
-UNION ALL
-SELECT 'EP', '5243', 'LF5243', 'active'
-UNION ALL
-SELECT 'EP', 'UM-2', 'D008UM', 'active'
-UNION ALL
-SELECT 'EP', '125', 'LEH125', 'active'
-UNION ALL
-SELECT 'EP', '9436-3', 'LY9436', 'active'
-UNION ALL
-SELECT 'EP', '9436-4', 'LY9436', 'active'
-UNION ALL
-SELECT 'EP', '7236', 'LS7236', 'active'
-UNION ALL
-SELECT 'EP', '7236-3', 'LS7236', 'active'
-UNION ALL
-SELECT 'EP', '8016', 'LY8016', 'active'
-UNION ALL
-SELECT 'EP', '129-3', 'LEM129', 'active'
-UNION ALL
-SELECT 'EP', '9118-3', 'LY9118', 'active'
-UNION ALL
-SELECT 'EP', '9142-3', 'LY9142', 'active'
-UNION ALL
-SELECT 'EP', 'D006P-2', 'D0006E', 'active'
-UNION ALL
-SELECT 'EP', '15U-2', 'LX9295', 'active'
-UNION ALL
-SELECT 'EP', '15U-3', 'LX9295', 'active'
-UNION ALL
-SELECT 'EP', 'UY-2', 'D008UY', 'active'
-UNION ALL
-SELECT 'EP', '2SV-2', 'D002SV', 'active'
-UNION ALL
-SELECT 'EP', 'KCN', 'D01KCN', 'active'
-UNION ALL
-SELECT 'EP', 'YYU', 'D01YYU', 'active'
-UNION ALL
-SELECT 'EP', 'YYU-2', 'D01YYU', 'active'
-UNION ALL
-SELECT 'EP', 'YYU-3', 'D01YYU', 'active'
-UNION ALL
-SELECT 'EP', '1404', 'LP1404', 'active'
-UNION ALL
-SELECT 'EP', '4408', 'LS4408', 'active'
-UNION ALL
-SELECT 'EP', '9295', 'LX9295', 'active'
-UNION ALL
-SELECT 'EP', '27UA', 'D027UA', 'active'
-UNION ALL
-SELECT 'EP', 'GYX', 'GYX', 'active'
-UNION ALL
-SELECT 'EP', '1432', 'LP1432', 'active'
-UNION ALL
-SELECT 'EP', '8500', '194838500', 'active'
-UNION ALL
-SELECT 'EP', '40001', 'P45840001', 'active'
-UNION ALL
-SELECT 'EP', '9906', 'P57049906', 'active'
-UNION ALL
-SELECT 'EP', '6900', 'P58966900', 'active'
-UNION ALL
-SELECT 'EP', '2402', 'P57692402', 'active'
-UNION ALL
-SELECT 'EP', '6004', 'P49746004', 'active'
-UNION ALL
-SELECT 'EP', '9023', 'P32679023', 'active'
-UNION ALL
-SELECT 'EP', '9902', 'P66869902', 'active'
-UNION ALL
-SELECT 'EP', '603', 'P62830603', 'active'
-UNION ALL
-SELECT 'EP', '4305', 'P56364305', 'active'
-UNION ALL
-SELECT 'EP', '8484', 'QC4-8484', 'active'
-UNION ALL
-SELECT 'EP', '6044', 'R2556', 'active'
-UNION ALL
-SELECT 'EP', '6270', 'R2556', 'active'
-UNION ALL
-SELECT 'EP', '3880', 'R3880', 'active'
-UNION ALL
-SELECT 'EP', '1080-2', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'EP', '1090', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'EP', '8234', 'QC6-8234', 'active'
-UNION ALL
-SELECT 'EP', '8235', 'QC6-8235', 'active'
-UNION ALL
-SELECT 'EP', '0696-1', 'QC7-0696', 'active'
-UNION ALL
-SELECT 'EP', '0696-2', 'QC7-0696', 'active'
-UNION ALL
-SELECT 'EP', '0696-3', 'QC7-0696', 'active'
-UNION ALL
-SELECT 'EP', '6396', 'QC7-6396', 'active'
-UNION ALL
-SELECT 'EP', '9665', 'QC7-9665', 'active'
-) AS s
-JOIN processes p ON UPPER(TRIM(p.process_code))=UPPER(TRIM(s.process_code))
-ON DUPLICATE KEY UPDATE product_code=VALUES(product_code), status='active' ;
 
-INSERT INTO product_aliases (process_id, alias_code, product_code, status)
-SELECT p.id, s.alias_code, s.product_code, 'active'
-FROM (
-SELECT 'EP' AS `process_code`, '7630' AS `alias_code`, 'QC4-7630' AS `product_code`, 'active' AS `status`
-UNION ALL
-SELECT 'EP', '1657', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'EP', '6773', 'QC6-6773', 'active'
-UNION ALL
-SELECT 'EP', '5091', 'FL4 5091', 'active'
-UNION ALL
-SELECT 'EP', '5092', 'FL4 5092', 'active'
-UNION ALL
-SELECT 'EP', '8052', 'QC7-8052', 'active'
-UNION ALL
-SELECT 'EP', 'j498', 'FE3-J498', 'active'
-UNION ALL
-SELECT 'EP', 'L918', 'FE3-L918', 'active'
-UNION ALL
-SELECT 'EP', 'L919', 'FE3-L919', 'active'
-UNION ALL
-SELECT 'EP', 'E393', 'FE3-E393', 'active'
-UNION ALL
-SELECT 'EP', 'E409', 'FE3-E409', 'active'
-UNION ALL
-SELECT 'EP', 'E503', 'FE3-E503', 'active'
-UNION ALL
-SELECT 'EP', '2252', 'T0372252', 'active'
-UNION ALL
-SELECT 'EP', '3035-1', 'T0373035', 'active'
-UNION ALL
-SELECT 'EP', '3035-2', 'T0373035', 'active'
-UNION ALL
-SELECT 'EP', '3031', 'T0373031', 'active'
-UNION ALL
-SELECT 'EP', '0575', 'MA3-0575', 'active'
-UNION ALL
-SELECT 'EP', '2125', 'T0372125', 'active'
-UNION ALL
-SELECT 'EP', '2165', 'T0372165', 'active'
-UNION ALL
-SELECT 'EP', '2209', 'T0372209', 'active'
-UNION ALL
-SELECT 'EP', 'LWL9-2', 'LWL9BCS', 'active'
-UNION ALL
-SELECT 'EP', 'LWL12', 'LWL12BCS', 'active'
-UNION ALL
-SELECT 'EP', 'S1', '108 (S1)', 'active'
-UNION ALL
-SELECT 'EP', 'S6', '007 (S6)', 'active'
-UNION ALL
-SELECT 'EP', 'S7', 'Gasket lens (S7)', 'active'
-UNION ALL
-SELECT 'EP', '234', '234 (S14)', 'active'
-UNION ALL
-SELECT 'EP', 'S19', '256 (S19)', 'active'
-UNION ALL
-SELECT 'EP', 'SOCKET-D', '174 (S24)', 'active'
-UNION ALL
-SELECT 'EP', 'SOCKET-H', '174 (S24)', 'active'
-UNION ALL
-SELECT 'EP', 'SOCKET-E', '174 (S24)', 'active'
-UNION ALL
-SELECT 'EP', 'SOCKET-C', '174 (S24)', 'active'
-UNION ALL
-SELECT 'EP', 'SOCKET-G', '174 (S24)', 'active'
-UNION ALL
-SELECT 'EP', 'SOCKET175-C', '175 (S23)', 'active'
-UNION ALL
-SELECT 'EP', 'SOCKET175-D', '175 (S23)', 'active'
-UNION ALL
-SELECT 'EP', '245', '245 (S20)', 'active'
-UNION ALL
-SELECT 'EP', '247-2', '247 (S22)', 'active'
-UNION ALL
-SELECT 'EP', 'S18', '107 (S18)', 'active'
-UNION ALL
-SELECT 'EP', 'S17', '108 (S17)', 'active'
-UNION ALL
-SELECT 'EP', '161', '161 (S11)', 'active'
-UNION ALL
-SELECT 'EP', 'S9', '228 (S9)', 'active'
-UNION ALL
-SELECT 'EP', 'SU530', '120950A (SU-530)', 'active'
-UNION ALL
-SELECT 'EP', 'SU520', '120818B (SU-520)', 'active'
-UNION ALL
-SELECT 'EP', 'SU8000', '121931 (SU-8000)', 'active'
-UNION ALL
-SELECT 'EP', 'KEY RUBBE', '121654 (Key rubber)', 'active'
-UNION ALL
-SELECT 'EP', 'TOPHOLDER', '121937 (Holder)', 'active'
-UNION ALL
-SELECT 'EP', '3749', '24A-3749 (Rubber feet)', 'active'
-UNION ALL
-SELECT 'EP', 'MR05', 'C-NFA0063MR05', 'active'
-UNION ALL
-SELECT 'EP', 'MR237', 'C-NDB0068MR237', 'active'
-UNION ALL
-SELECT 'EP', '3002', 'T0373002', 'active'
-UNION ALL
-SELECT 'EP', '2401', '625542421', 'active'
-UNION ALL
-SELECT 'EP', '2411', '625542431', 'active'
-UNION ALL
-SELECT 'EP', '3301', '625543311', 'active'
-UNION ALL
-SELECT 'EP', '6035', 'V3-006035 (Oring)', 'active'
-UNION ALL
-SELECT 'EP', '6036', 'V3-006036 (Base 5)', 'active'
-UNION ALL
-SELECT 'EP', '6037', 'V3-006037 (Base 4)', 'active'
-UNION ALL
-SELECT 'EP', '6485', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'EP', '6486', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'EP', '6487', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'EP', '6488', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'EP', '6489', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'EP', '6490-1', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'EP', '6490-2', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'EP', '6491', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'EP', '6492', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'EP', '6493', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'EP', '6494', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'EP', '6495', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'EP', 'GRIP50', 'Grip50', 'active'
-UNION ALL
-SELECT 'EP', 'GRIP65', 'Grip65', 'active'
-UNION ALL
-SELECT 'EP', '5120', '30375120', 'active'
-UNION ALL
-SELECT 'EP', '1467', 'QC9-1467', 'active'
-UNION ALL
-SELECT 'EP', 'N23', 'D02N23', 'active'
-UNION ALL
-SELECT 'GC', 'c2556-2', 'R2556', 'active'
-UNION ALL
-SELECT 'GC', 'c2556-11', 'R2556', 'active'
-UNION ALL
-SELECT 'GC', 'c2556-8', 'R2556', 'active'
-UNION ALL
-SELECT 'GC', 'c2556-9', 'R2556', 'active'
-UNION ALL
-SELECT 'GC', '2556-auto', 'R2556', 'active'
-UNION ALL
-SELECT 'GC', 'C2556-auto', 'R2556', 'active'
-UNION ALL
-SELECT 'GC', 'c8484', 'R8484', 'active'
-UNION ALL
-SELECT 'GC', 'c8485', 'R8234', 'active'
-UNION ALL
-SELECT 'GC', 'c3880-2', 'R3880', 'active'
-UNION ALL
-SELECT 'GC', 'c3880-11', 'R3880', 'active'
-UNION ALL
-SELECT 'GC', 'c3880-8', 'R3880', 'active'
-UNION ALL
-SELECT 'GC', 'c3880-9', 'R3880', 'active'
-UNION ALL
-SELECT 'GC', 'c9149', 'R3880-8', 'active'
-UNION ALL
-SELECT 'GC', 'c0575', 'R0575', 'active'
-UNION ALL
-SELECT 'GC', 'c3438', 'R3438', 'active'
-UNION ALL
-SELECT 'GC', 'c1080', 'R1080', 'active'
-UNION ALL
-SELECT 'GC', 'c1090', 'R1090', 'active'
-UNION ALL
-SELECT 'GC', 'c1657', 'R1657', 'active'
-UNION ALL
-SELECT 'GC', 'c5770-9', 'R2556-8', 'active'
-UNION ALL
-SELECT 'GC', 'c7630', 'R7630', 'active'
-UNION ALL
-SELECT 'GC', 'c5770', 'R2556-8', 'active'
-UNION ALL
-SELECT 'GC', 'c8052', 'R8052', 'active'
-UNION ALL
-SELECT 'GC', 'C5770-1', 'R2556-8', 'active'
-UNION ALL
-SELECT 'GC', 'c8234', 'R8234', 'active'
-UNION ALL
-SELECT 'GC', 'c8235', 'R8235', 'active'
-UNION ALL
-SELECT 'GC', 'c6773', 'R6773', 'active'
-UNION ALL
-SELECT 'GC', 'cpk-r', 'R08UM', 'active'
-UNION ALL
-SELECT 'GC', 'c125', 'R125', 'active'
-UNION ALL
-SELECT 'GC', 'c7236', 'R7236', 'active'
-UNION ALL
-SELECT 'GC', 'c2453', 'R2453', 'active'
-UNION ALL
-SELECT 'GC', 'c79c', 'R79C', 'active'
-UNION ALL
-SELECT 'GC', 'c79c-3', 'R79C', 'active'
-UNION ALL
-SELECT 'GC', 'cdk1', 'RDK1', 'active'
-UNION ALL
-SELECT 'GC', 'c4268', 'R4268', 'active'
-UNION ALL
-SELECT 'GC', 'c8016', 'R8016', 'active'
-UNION ALL
-SELECT 'GC', 'c129', 'R129', 'active'
-UNION ALL
-SELECT 'GC', 'c9118', 'R9118', 'active'
-UNION ALL
-SELECT 'GC', 'c9142', 'R9142', 'active'
-UNION ALL
-SELECT 'GC', 'c7236-2', 'R7236', 'active'
-UNION ALL
-SELECT 'GC', 'c1432', 'LP1432', 'active'
-UNION ALL
-SELECT 'GC', 'c4268-3', 'R4268', 'active'
-UNION ALL
-SELECT 'GC', 'C129-13', 'R129', 'active'
-UNION ALL
-SELECT 'GC', 'c8um', 'R08UM', 'active'
-UNION ALL
-SELECT 'GC', 'c9118-13', 'R9118', 'active'
-UNION ALL
-SELECT 'GC', 'c8um-3', 'R08UM', 'active'
-UNION ALL
-SELECT 'GC', 'ckcn', 'R2453', 'active'
-UNION ALL
-SELECT 'GC', 'c3880-auto', 'R3880', 'active'
-UNION ALL
-SELECT 'GC', 'c5770-auto', 'R2556-8', 'active'
-UNION ALL
-SELECT 'GC', 'C8016-12', 'R8016', 'active'
-UNION ALL
-SELECT 'GC', 'c8um-t', 'R08UM', 'active'
-UNION ALL
-SELECT 'GC', 'c8uy', 'R08UY', 'active'
-UNION ALL
-SELECT 'GC', 'C502', 'R502', 'active'
-UNION ALL
-SELECT 'GC', 'c9149-1', 'R3880-8', 'active'
-UNION ALL
-SELECT 'GC', 'C9149-AUTO', 'R3880-8', 'active'
-UNION ALL
-SELECT 'GC', 'C6485', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'GC', 'c6486', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'GC', 'c6487', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'GC', 'c6488', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'GC', 'c6489', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'GC', 'c6490', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'GC', 'c6491', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'GC', 'c6492', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'GC', 'c6493', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'GC', 'c6494', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'GC', 'c6495', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'GC', 'cd027u8', 'RD027U8', 'active'
-UNION ALL
-SELECT 'GC', 'CGYX-9', 'GYX', 'active'
-UNION ALL
-SELECT 'GC', 'CGYX', 'GYX', 'active'
-UNION ALL
-SELECT 'GC', 'CGYX-AUTO', 'GYX', 'active'
-UNION ALL
-SELECT 'GC', 'cgyx-1', 'GYX', 'active'
-UNION ALL
-SELECT 'GC', 'C8052-1', 'R8052', 'active'
-UNION ALL
-SELECT 'GC', 'c1404', 'LP1404', 'active'
-UNION ALL
-SELECT 'GC', 'C6328', 'QC8-6328', 'active'
-UNION ALL
-SELECT 'GC', 'c6330', 'QC8-6330', 'active'
-UNION ALL
-SELECT 'GC', 'c9520', 'QC8-9520', 'active'
-UNION ALL
-SELECT 'GC', 'CD02N23', 'D02N23', 'active'
-UNION ALL
-SELECT 'GC', 'CD02N3', 'D02N3', 'active'
-UNION ALL
-SELECT 'GC', 'CD02N3C', 'D02N3C', 'active'
-UNION ALL
-SELECT 'GC', '9477', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'GC', '5243-l', 'LF5243-L', 'active'
-UNION ALL
-SELECT 'GC', '15U', 'D0015U', 'active'
-UNION ALL
-SELECT 'GC', '9740', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'GC', '2801', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'GC', '2801-2', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'GC', '6262', 'QC4-6262', 'active'
-UNION ALL
-SELECT 'GC', '7133', 'QC4-7133', 'active'
-UNION ALL
-SELECT 'GC', '598', 'QC7-0598', 'active'
-UNION ALL
-SELECT 'GC', '8484', 'QC4-8484', 'active'
-UNION ALL
-SELECT 'GC', '8485', 'QC4-8485', 'active'
-UNION ALL
-SELECT 'GC', '4563', 'QC6-4563', 'active'
-UNION ALL
-SELECT 'GC', '3880', 'QC5-3880', 'active'
-UNION ALL
-SELECT 'GC', '7960', 'QC4-7960', 'active'
-UNION ALL
-SELECT 'GC', '9149', 'QC2-9149', 'active'
-UNION ALL
-SELECT 'GC', '575', 'MA3-0575', 'active'
-UNION ALL
-SELECT 'GC', '3438', 'QC5-3438', 'active'
-UNION ALL
-SELECT 'GC', '1080', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'GC', '1090', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'GC', '1657-16', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'GC', '1657', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'GC', '1660-16', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'GC', '1660', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'GC', '7630', 'QC4-7630', 'active'
-UNION ALL
-SELECT 'GC', '5770', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'GC', '5861', 'QC5-5861', 'active'
-UNION ALL
-SELECT 'GC', '9565', 'QC5-9565', 'active'
-UNION ALL
-SELECT 'GC', '8234', 'QC6-8234', 'active'
-UNION ALL
-SELECT 'GC', '8235', 'QC6-8235', 'active'
-UNION ALL
-SELECT 'GC', '6773', 'QC6-6773', 'active'
-) AS s
-JOIN processes p ON UPPER(TRIM(p.process_code))=UPPER(TRIM(s.process_code))
-ON DUPLICATE KEY UPDATE product_code=VALUES(product_code), status='active' ;
 
-INSERT INTO product_aliases (process_id, alias_code, product_code, status)
-SELECT p.id, s.alias_code, s.product_code, 'active'
-FROM (
-SELECT 'GC' AS `process_code`, '5243' AS `alias_code`, 'LF5243' AS `product_code`, 'active' AS `status`
-UNION ALL
-SELECT 'GC', '123', 'LEH123', 'active'
-UNION ALL
-SELECT 'GC', '125', 'LEH125', 'active'
-UNION ALL
-SELECT 'GC', '7236', 'LS7236', 'active'
-UNION ALL
-SELECT 'GC', '2168', 'LY2168', 'active'
-UNION ALL
-SELECT 'GC', '2173', 'LY2173', 'active'
-UNION ALL
-SELECT 'GC', '79c', 'D0079C', 'active'
-UNION ALL
-SELECT 'GC', 'dk1', 'D00DK1', 'active'
-UNION ALL
-SELECT 'GC', '4258', 'LY4258', 'active'
-UNION ALL
-SELECT 'GC', '8014', 'LY8014', 'active'
-UNION ALL
-SELECT 'GC', '127', 'LEM127', 'active'
-UNION ALL
-SELECT 'GC', '9116', 'LY9116', 'active'
-UNION ALL
-SELECT 'GC', '9140', 'LY9140', 'active'
-UNION ALL
-SELECT 'GC', '9276', 'LY9276', 'active'
-UNION ALL
-SELECT 'GC', 'd0049', 'D00049', 'active'
-UNION ALL
-SELECT 'GC', '8w6', 'D008W6', 'active'
-UNION ALL
-SELECT 'GC', 'gfm', 'D00GFM', 'active'
-UNION ALL
-SELECT 'GC', 'D027U8', 'D027U8', 'active'
-UNION ALL
-SELECT 'GC', '9295', 'LX9295', 'active'
-UNION ALL
-SELECT 'GC', 'd49', 'D00049', 'active'
-UNION ALL
-SELECT 'GC', '8011', 'RP27678011', 'active'
-UNION ALL
-SELECT 'GC', '1432-kt', '1432-kt', 'active'
-UNION ALL
-SELECT 'GC', '15u-t', 'D0015U-T', 'active'
-UNION ALL
-SELECT 'GC', '8052', 'QC7-8052', 'active'
-UNION ALL
-SELECT 'GC', '6001', 'P28596001', 'active'
-UNION ALL
-SELECT 'GC', '2ss', 'D002SS', 'active'
-UNION ALL
-SELECT 'GC', '9140-3', 'LY9140', 'active'
-UNION ALL
-SELECT 'GC', '6e', 'D0006E', 'active'
-UNION ALL
-SELECT 'GC', '16h', 'D0016H', 'active'
-UNION ALL
-SELECT 'GC', '8uy', 'D008UY', 'active'
-UNION ALL
-SELECT 'GC', 'pk', 'D000PK', 'active'
-UNION ALL
-SELECT 'GC', '16d', 'D0016D', 'active'
-UNION ALL
-SELECT 'GC', '16m', 'D0016M', 'active'
-UNION ALL
-SELECT 'GC', '8um', 'D008UM', 'active'
-UNION ALL
-SELECT 'GC', '4408', 'LS4408', 'active'
-UNION ALL
-SELECT 'GC', '6e-c1', 'D0006E', 'active'
-UNION ALL
-SELECT 'GC', '6e-c2', 'D0006E', 'active'
-UNION ALL
-SELECT 'GC', '6e/2', 'D0006E', 'active'
-UNION ALL
-SELECT 'GC', '127-t', 'LEM127', 'active'
-UNION ALL
-SELECT 'GC', '8um-1', 'D008UM', 'active'
-UNION ALL
-SELECT 'GC', '16m-1', 'D0016M', 'active'
-UNION ALL
-SELECT 'GC', '8w6-1', 'D008W6', 'active'
-UNION ALL
-SELECT 'GC', '9140-1', 'LY9140', 'active'
-UNION ALL
-SELECT 'GC', 'gfm-3', 'D00GFM', 'active'
-UNION ALL
-SELECT 'GC', 'kct', 'D01KCT', 'active'
-UNION ALL
-SELECT 'GC', 'kcn', 'D01KCN', 'active'
-UNION ALL
-SELECT 'GC', '9477-z', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'GC', '9477', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'GC', '6270', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'GC', '5770-Z', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'GC', '6270-Z', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'GC', '5091', 'FL4-5091', 'active'
-UNION ALL
-SELECT 'GC', '9140-1', 'LY9140', 'active'
-UNION ALL
-SELECT 'GC', 'gfm-3', 'D00GFM', 'active'
-UNION ALL
-SELECT 'GC', '5092', 'FL4-5092', 'active'
-UNION ALL
-SELECT 'GC', '1404', 'LP1404', 'active'
-UNION ALL
-SELECT 'GC', '6485-l', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'GC', '6487-l', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'GC', '6488-l', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'GC', '6489-l', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'GC', '6490-l', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'GC', '6491', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'GC', '6492-l', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'GC', '6492-m', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'GC', '6494-l', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'GC', '6495-l', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'GC', '6486-l', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'GC', '6486-m', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'GC', '6494-m', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'GC', '6495-m', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'GC', '6493-m', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'GC', '9968', 'QC8-9968', 'active'
-UNION ALL
-SELECT 'GC', '6240', 'QC8-6240', 'active'
-UNION ALL
-SELECT 'GC', '6242', 'QC8-6242', 'active'
-UNION ALL
-SELECT 'GC', '9520', 'QC8-9520', 'active'
-UNION ALL
-SELECT 'GC', '9503', 'QC8-9503', 'active'
-UNION ALL
-SELECT 'GC', '977', '6A3-0977', 'active'
-UNION ALL
-SELECT 'GC', '4408-T', 'LS4408 - T', 'active'
-UNION ALL
-SELECT 'GC', '6328', 'QC8-6328', 'active'
-UNION ALL
-SELECT 'GC', '6330', 'QC8-6330', 'active'
-UNION ALL
-SELECT 'GC', '6240', 'QC8-6240', 'active'
-UNION ALL
-SELECT 'GC', '6242', 'QC8-6242', 'active'
-UNION ALL
-SELECT 'GC', '9520', 'QC8-9520', 'active'
-UNION ALL
-SELECT 'GC', '9503', 'QC8-9503', 'active'
-UNION ALL
-SELECT 'GC', '9295-l', 'LX9295-L', 'active'
-UNION ALL
-SELECT 'GC', 'D02N23', 'D02N23', 'active'
-UNION ALL
-SELECT 'GC', 'D02N3', 'D02N3', 'active'
-UNION ALL
-SELECT 'MAI', '9740', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'MAI', '2801', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'MAI', '6262', 'QC4-6262', 'active'
-UNION ALL
-SELECT 'MAI', '7133', 'QC4-7133', 'active'
-UNION ALL
-SELECT 'MAI', '7133-t', 'QC4-7133', 'active'
-UNION ALL
-SELECT 'MAI', '9149', 'QC2-9149', 'active'
-UNION ALL
-SELECT 'MAI', '9149-1', 'QC2-9149', 'active'
-UNION ALL
-SELECT 'MAI', '598', 'QC7-0598', 'active'
-UNION ALL
-SELECT 'MAI', '9295', 'LX9295', 'active'
-UNION ALL
-SELECT 'MAI', '7630', 'QC4-7630', 'active'
-UNION ALL
-SELECT 'MAI', '4563', 'QC6-4563', 'active'
-UNION ALL
-SELECT 'MAI', '8484', 'QC4-8484', 'active'
-UNION ALL
-SELECT 'MAI', '8485', 'QC4-8485', 'active'
-UNION ALL
-SELECT 'MAI', '3880', 'QC5-3880', 'active'
-UNION ALL
-SELECT 'MAI', '1080', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'MAI', '1080-14', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'MAI', '1080-17', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'MAI', '1080-G30', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'MAI', '1080-R', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'MAI', '1090', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'MAI', '1090-14', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'MAI', '1090-17', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'MAI', '1090-22', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'MAI', '1090-G30', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'MAI', '1090-R', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'MAI', '1090-12', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'MAI', '5770', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'MAI', 'mài lại 5770', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'MAI', '5861', 'QC5-5861', 'active'
-UNION ALL
-SELECT 'MAI', '8234', 'QC6-8234', 'active'
-UNION ALL
-SELECT 'MAI', '8235', 'QC6-8235', 'active'
-UNION ALL
-SELECT 'MAI', '6270', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'MAI', '5091', 'FL4-5091', 'active'
-UNION ALL
-SELECT 'MAI', '5092', 'FL4-5092', 'active'
-UNION ALL
-SELECT 'MAI', '9477', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'MAI', '9565-1', 'QC5-9565', 'active'
-UNION ALL
-SELECT 'MAI', '9565-2', 'QC5-9565', 'active'
-UNION ALL
-SELECT 'MAI', '575', 'MA3-0575', 'active'
-UNION ALL
-SELECT 'MAI', '0575-2', 'MA3-0575', 'active'
-UNION ALL
-SELECT 'MAI', '6773-1', 'QC6-6773', 'active'
-UNION ALL
-SELECT 'MAI', '6773-2', 'QC6-6773', 'active'
-UNION ALL
-SELECT 'MAI', '1657-7.1', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'MAI', '1657-2', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'MAI', '1657-8.2', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'MAI', '1657-7.3', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'MAI', '1660-2', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'MAI', '8052-3', 'QC7-8052', 'active'
-UNION ALL
-SELECT 'MAI', '8052-4', 'QC7-8052', 'active'
-UNION ALL
-SELECT 'MAI', '6486-1', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'MAI', '6486-2', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'MAI', '6486', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'MAI', '6487', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'MAI', '6487-1', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'MAI', '6487-2', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'MAI', '6488', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'MAI', '6488-1', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'MAI', '6488-2', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'MAI', '6489-2', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'MAI', '6489', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'MAI', '6490', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'MAI', '6490-1', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'MAI', '6490-2', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'MAI', '6491', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'MAI', '6491-2', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'MAI', '6492-1', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'MAI', '6492-2', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'MAI', '6493-1', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'MAI', '6493-2', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'MAI', '6493-r', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'MAI', '6494-1', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'MAI', '6494', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'MAI', '6495', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'MAI', '6495-23', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'MAI', '6492', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'MAI', '6494-2', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'MAI', '6494-r', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'MAI', '6495-1', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'MAI', '6495-2', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'MAI', '6495-r', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'MAI', '9740-t', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'MAI', '0598-T', 'QC7-0598', 'active'
-UNION ALL
-SELECT 'MAI', '123-1', 'LEH123', 'active'
-UNION ALL
-SELECT 'MAI', '123-2', 'LEH123', 'active'
-UNION ALL
-SELECT 'MAI', '125-1', 'LEH125', 'active'
-UNION ALL
-SELECT 'MAI', '9276-20', 'LY9276', 'active'
-UNION ALL
-SELECT 'MAI', '9276-15', 'LY9276', 'active'
-UNION ALL
-SELECT 'MAI', '9276-2', 'LY9276', 'active'
-UNION ALL
-SELECT 'MAI', '9276', 'LY9276', 'active'
-UNION ALL
-SELECT 'MAI', '5.9999999999999998E-30', 'D0006E', 'active'
-UNION ALL
-SELECT 'MAI', '6E/2', 'D0006E', 'active'
-UNION ALL
-SELECT 'MAI', '6E', 'D0006E', 'active'
-UNION ALL
-SELECT 'MAI', 'PK-1', 'D000PK', 'active'
-UNION ALL
-SELECT 'MAI', 'PK-2', 'D000PK', 'active'
-) AS s
-JOIN processes p ON UPPER(TRIM(p.process_code))=UPPER(TRIM(s.process_code))
-ON DUPLICATE KEY UPDATE product_code=VALUES(product_code), status='active' ;
 
-INSERT INTO product_aliases (process_id, alias_code, product_code, status)
-SELECT p.id, s.alias_code, s.product_code, 'active'
-FROM (
-SELECT 'MAI' AS `process_code`, 'D00PK' AS `alias_code`, 'D000PK' AS `product_code`, 'active' AS `status`
-UNION ALL
-SELECT 'MAI', '16D-1', 'D0016D', 'active'
-UNION ALL
-SELECT 'MAI', '16D', 'D0016D', 'active'
-UNION ALL
-SELECT 'MAI', '16D-2', 'D0016D', 'active'
-UNION ALL
-SELECT 'MAI', '16D-20', 'D0016D', 'active'
-UNION ALL
-SELECT 'MAI', '16H-2', 'D0016H', 'active'
-UNION ALL
-SELECT 'MAI', '16h', 'D0016H', 'active'
-UNION ALL
-SELECT 'MAI', '9276-7', 'LY9276', 'active'
-UNION ALL
-SELECT 'MAI', '16H-12', 'D0016H', 'active'
-UNION ALL
-SELECT 'MAI', '16M-1', 'D0016M', 'active'
-UNION ALL
-SELECT 'MAI', '16M-2', 'D0016M', 'active'
-UNION ALL
-SELECT 'MAI', '16M', 'D0016M', 'active'
-UNION ALL
-SELECT 'MAI', '16M-20', 'D0016M', 'active'
-UNION ALL
-SELECT 'MAI', '4408', 'LS4408', 'active'
-UNION ALL
-SELECT 'MAI', '2SS-27', 'D002SS', 'active'
-UNION ALL
-SELECT 'MAI', '2SS-20', 'D002SS', 'active'
-UNION ALL
-SELECT 'MAI', '2SS-28', 'D002SS', 'active'
-UNION ALL
-SELECT 'MAI', '2SS-12', 'D002SS', 'active'
-UNION ALL
-SELECT 'MAI', '8UM-1', 'D008UM', 'active'
-UNION ALL
-SELECT 'MAI', '8UM-20', 'D008UM', 'active'
-UNION ALL
-SELECT 'MAI', '8UM-2', 'D008UM', 'active'
-UNION ALL
-SELECT 'MAI', '8UM-12', 'D008UM', 'active'
-UNION ALL
-SELECT 'MAI', '8UY-1', 'D008UY', 'active'
-UNION ALL
-SELECT 'MAI', '8UY-2', 'D008UY', 'active'
-UNION ALL
-SELECT 'MAI', '8UY', 'D008UY', 'active'
-UNION ALL
-SELECT 'MAI', '8W6-1', 'D008W6', 'active'
-UNION ALL
-SELECT 'MAI', '8W6-2', 'D008W6', 'active'
-UNION ALL
-SELECT 'MAI', '8W6-20', 'D008W6', 'active'
-UNION ALL
-SELECT 'MAI', '8W6', 'D008W6', 'active'
-UNION ALL
-SELECT 'MAI', '79C-19', 'D0079C', 'active'
-UNION ALL
-SELECT 'MAI', '79C-20', 'D0079C', 'active'
-UNION ALL
-SELECT 'MAI', '79C', 'D0079C', 'active'
-UNION ALL
-SELECT 'MAI', '79C-2', 'D0079C', 'active'
-UNION ALL
-SELECT 'MAI', 'DK1', 'D00DK1', 'active'
-UNION ALL
-SELECT 'MAI', 'DK1-2', 'D00DK1', 'active'
-UNION ALL
-SELECT 'MAI', '4001-2', 'P45840001', 'active'
-UNION ALL
-SELECT 'MAI', '5004-2', 'P10255004', 'active'
-UNION ALL
-SELECT 'MAI', '8011-2', 'P27678011', 'active'
-UNION ALL
-SELECT 'MAI', '2402-2', 'P57692402', 'active'
-UNION ALL
-SELECT 'MAI', '9906-2', 'P57049906', 'active'
-UNION ALL
-SELECT 'MAI', '9023-2', 'P32679023', 'active'
-UNION ALL
-SELECT 'MAI', '6900-2', 'P58966900', 'active'
-UNION ALL
-SELECT 'MAI', '125-2', 'LEH125', 'active'
-UNION ALL
-SELECT 'MAI', '6001-2', 'P28596001', 'active'
-UNION ALL
-SELECT 'MAI', '8um-25', 'D008UM', 'active'
-UNION ALL
-SELECT 'MAI', '5243-1', 'LF5243', 'active'
-UNION ALL
-SELECT 'MAI', '5243-27', 'LF5243', 'active'
-UNION ALL
-SELECT 'MAI', '9276-28', 'LY9276', 'active'
-UNION ALL
-SELECT 'MAI', '9276-12', 'LY9276', 'active'
-UNION ALL
-SELECT 'MAI', '6004-2', 'P49746004', 'active'
-UNION ALL
-SELECT 'MAI', '15U', 'D0015U', 'active'
-UNION ALL
-SELECT 'MAI', '0603-2', 'P62830603', 'active'
-UNION ALL
-SELECT 'MAI', '8w6-10', 'D008W6', 'active'
-UNION ALL
-SELECT 'MAI', '5243', 'LF5243', 'active'
-UNION ALL
-SELECT 'MAI', 'TB-N', 'TB-N', 'active'
-UNION ALL
-SELECT 'MAI', 'ch9276', 'ch9276', 'active'
-UNION ALL
-SELECT 'MAI', '6001-1', 'P28596001', 'active'
-UNION ALL
-SELECT 'MAI', '6492-r', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'MAI', '1660-1', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'MAI', '9902-2', 'P66869902', 'active'
-UNION ALL
-SELECT 'MAI', '9968', 'QC8-9968', 'active'
-UNION ALL
-SELECT 'MAI', '977', '6A3-0977', 'active'
-UNION ALL
-SELECT 'MAI', 'D02N23', 'D02N23', 'active'
-UNION ALL
-SELECT 'MAI', 'D02N3', 'D02N3', 'active'
-UNION ALL
-SELECT 'MAI', '9024-1', 'P32679024', 'active'
-UNION ALL
-SELECT 'MAI', '5120-2', '30375120', 'active'
-UNION ALL
-SELECT 'MAI', '9477-2', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'MAI', '9740-2', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'MAI', '5140-1', '30375140', 'active'
-UNION ALL
-SELECT 'MAI', '6485-1', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'MAI', '6485-2', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'DO', '9740', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'DO', '9740-7', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'DO', '9740-8', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'DO', '9740-R7', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'DO', '9740-R4', 'QC5-9740', 'active'
-UNION ALL
-SELECT 'DO', '2801', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'DO', '2801-2', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'DO', '2801-8', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'DO', '2801-r4', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'DO', '2801-r7', 'QC3-2801', 'active'
-UNION ALL
-SELECT 'DO', '6262', 'QC4-6262', 'active'
-UNION ALL
-SELECT 'DO', '6262-R', 'QC4-6262', 'active'
-UNION ALL
-SELECT 'DO', '6262-8', 'QC4-6262', 'active'
-UNION ALL
-SELECT 'DO', '7133', 'QC4-7133', 'active'
-UNION ALL
-SELECT 'DO', '7133-8', 'QC4-7133', 'active'
-UNION ALL
-SELECT 'DO', '575', 'MA3-0575', 'active'
-UNION ALL
-SELECT 'DO', '0575-6', 'MA3-0575', 'active'
-UNION ALL
-SELECT 'DO', '9149', 'QC2-9149', 'active'
-UNION ALL
-SELECT 'DO', '598', 'QC7-0598', 'active'
-UNION ALL
-SELECT 'DO', '0598-8', 'QC7-0598', 'active'
-UNION ALL
-SELECT 'DO', '9295', 'LX9295', 'active'
-UNION ALL
-SELECT 'DO', '7630', 'QC4-7630', 'active'
-UNION ALL
-SELECT 'DO', '4563', 'QC6-4563', 'active'
-UNION ALL
-SELECT 'DO', '4563-1', 'QC6-4563', 'active'
-UNION ALL
-SELECT 'DO', '4563-8', 'QC6-4563', 'active'
-UNION ALL
-SELECT 'DO', '8484', 'QC4-8484', 'active'
-UNION ALL
-SELECT 'DO', '8485', 'QC4-8485', 'active'
-UNION ALL
-SELECT 'DO', '1657-lưu', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'DO', '1657-1', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'DO', '1657-3', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'DO', '1660', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'DO', '1660-lưu', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'DO', '1660-1', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'DO', '3880', 'QC5-3880', 'active'
-UNION ALL
-SELECT 'DO', '3880-8', 'QC5-3880', 'active'
-UNION ALL
-SELECT 'DO', '1080', 'QC5-1080', 'active'
-UNION ALL
-SELECT 'DO', '1090', 'QC5-1090', 'active'
-UNION ALL
-SELECT 'DO', '27U8', 'D027U8', 'active'
-UNION ALL
-SELECT 'DO', '5770', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5770-2', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5770-17', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5770-18', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5770-auto', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5770-7', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5770-r4', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5770-r7', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5861', 'QC5-5861', 'active'
-UNION ALL
-SELECT 'DO', '5861-8', 'QC5-5861', 'active'
-UNION ALL
-SELECT 'DO', '9565', 'QC5-9565', 'active'
-UNION ALL
-SELECT 'DO', '9565-1', 'QC5-9565', 'active'
-UNION ALL
-SELECT 'DO', '9565-2', 'QC5-9565', 'active'
-UNION ALL
-SELECT 'DO', '8234', 'QC6-8234', 'active'
-UNION ALL
-SELECT 'DO', '8235', 'QC6-8235', 'active'
-UNION ALL
-SELECT 'DO', '6773', 'QC6-6773', 'active'
-UNION ALL
-SELECT 'DO', '6773-2', 'QC6-6773', 'active'
-UNION ALL
-SELECT 'DO', '6270', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '6270-7', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '6270-8', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '6270-r4', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '6270-r7', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '6270-17', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '6270-18', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '6270-19', 'QC7-6270', 'active'
-UNION ALL
-SELECT 'DO', '8052', 'QC7-8052', 'active'
-UNION ALL
-SELECT 'DO', '8052-3', 'QC7-8052', 'active'
-UNION ALL
-SELECT 'DO', '8052-4', 'QC7-8052', 'active'
-UNION ALL
-SELECT 'DO', '5091', 'FL4-5091', 'active'
-UNION ALL
-SELECT 'DO', '5092', 'FL4-5092', 'active'
-UNION ALL
-SELECT 'DO', '9477', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'DO', '9477-8', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'DO', '9477-r4', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'DO', '9477-r7', 'QC7-9477', 'active'
-UNION ALL
-SELECT 'DO', '6485', 'QC7-6485', 'active'
-UNION ALL
-SELECT 'DO', '6486', 'QC7-6486', 'active'
-UNION ALL
-SELECT 'DO', '6487', 'QC7-6487', 'active'
-UNION ALL
-SELECT 'DO', '6488', 'QC7-6488', 'active'
-UNION ALL
-SELECT 'DO', '6489', 'QC7-6489', 'active'
-UNION ALL
-SELECT 'DO', '6490', 'QC7-6490', 'active'
-UNION ALL
-SELECT 'DO', '6491', 'QC7-6491', 'active'
-UNION ALL
-SELECT 'DO', '6492', 'QC7-6492', 'active'
-UNION ALL
-SELECT 'DO', '6493', 'QC7-6493', 'active'
-UNION ALL
-SELECT 'DO', '6494', 'QC7-6494', 'active'
-UNION ALL
-SELECT 'DO', '6495', 'QC7-6495', 'active'
-UNION ALL
-SELECT 'DO', 't-6486', 't-6486', 'active'
-UNION ALL
-SELECT 'DO', 't-6487', 't-6487', 'active'
-UNION ALL
-SELECT 'DO', 't-6488', 't-6488', 'active'
-UNION ALL
-SELECT 'DO', 't-6489', 't-6489', 'active'
-UNION ALL
-SELECT 'DO', 't-6490', 't-6490', 'active'
-UNION ALL
-SELECT 'DO', 't-6491', 't-6491', 'active'
-UNION ALL
-SELECT 'DO', 't-6492', 't-6492', 'active'
-UNION ALL
-SELECT 'DO', 't-6493', 't-6493', 'active'
-UNION ALL
-SELECT 'DO', 't-6494', 't-6494', 'active'
-UNION ALL
-SELECT 'DO', 't-6495', 't-6495', 'active'
-UNION ALL
-SELECT 'DO', '127-2', 'LEM127', 'active'
-UNION ALL
-SELECT 'DO', '8um-l', 'D008UM', 'active'
-UNION ALL
-SELECT 'DO', '9140', 'LY9140', 'active'
-UNION ALL
-SELECT 'DO', '127-4', 'LEM127', 'active'
-UNION ALL
-SELECT 'DO', '127', 'LEM127', 'active'
-UNION ALL
-SELECT 'DO', '5243', 'LF5243', 'active'
-UNION ALL
-SELECT 'DO', '125', 'LEH125', 'active'
-UNION ALL
-SELECT 'DO', '8um', 'D008UM', 'active'
-UNION ALL
-SELECT 'DO', '8014', 'LY8014', 'active'
-UNION ALL
-SELECT 'DO', '2173', 'LY2173', 'active'
-UNION ALL
-SELECT 'DO', '4258', 'LY4258', 'active'
-UNION ALL
-SELECT 'DO', '4258-2', 'LY4258', 'active'
-UNION ALL
-SELECT 'DO', '8uy', 'D008UY', 'active'
-UNION ALL
-SELECT 'DO', '1404', 'LP1404', 'active'
-UNION ALL
-SELECT 'DO', '9276', 'LY9276', 'active'
-UNION ALL
-SELECT 'DO', 'gfm', 'D00GFM', 'active'
-) AS s
-JOIN processes p ON UPPER(TRIM(p.process_code))=UPPER(TRIM(s.process_code))
-ON DUPLICATE KEY UPDATE product_code=VALUES(product_code), status='active' ;
 
-INSERT INTO product_aliases (process_id, alias_code, product_code, status)
-SELECT p.id, s.alias_code, s.product_code, 'active'
-FROM (
-SELECT 'DO' AS `process_code`, '9116-12' AS `alias_code`, 'LY9116' AS `product_code`, 'active' AS `status`
-UNION ALL
-SELECT 'DO', '9116', 'LY9116', 'active'
-UNION ALL
-SELECT 'DO', '127-1', 'LEM127', 'active'
-UNION ALL
-SELECT 'DO', '15u', 'D0015U', 'active'
-UNION ALL
-SELECT 'DO', '2168', 'LY2168', 'active'
-UNION ALL
-SELECT 'DO', '4408', 'LS4408', 'active'
-UNION ALL
-SELECT 'DO', '8w6', 'D008W6', 'active'
-UNION ALL
-SELECT 'DO', '6E', 'D0006E', 'active'
-UNION ALL
-SELECT 'DO', '123', 'LEH123', 'active'
-UNION ALL
-SELECT 'DO', '79c', 'D0079C', 'active'
-UNION ALL
-SELECT 'DO', 'dk1', 'D00DK1', 'active'
-UNION ALL
-SELECT 'DO', 'dk1-l', 'D00DK1', 'active'
-UNION ALL
-SELECT 'DO', '6001', 'P28596001', 'active'
-UNION ALL
-SELECT 'DO', '6900', 'P58966900', 'active'
-UNION ALL
-SELECT 'DO', '9906', 'P57049906', 'active'
-UNION ALL
-SELECT 'DO', '8011', 'P27678011', 'active'
-UNION ALL
-SELECT 'DO', '4001', 'P45840001', 'active'
-UNION ALL
-SELECT 'DO', '2402', 'P57692402', 'active'
-UNION ALL
-SELECT 'DO', '5004', 'P10255004', 'active'
-UNION ALL
-SELECT 'DO', '16d', 'D0016D', 'active'
-UNION ALL
-SELECT 'DO', '16m', 'D0016M', 'active'
-UNION ALL
-SELECT 'DO', '16h', 'D0016H', 'active'
-UNION ALL
-SELECT 'DO', 'pk', 'D000PK', 'active'
-UNION ALL
-SELECT 'DO', 'd49', 'D00049', 'active'
-UNION ALL
-SELECT 'DO', '49', 'D00049', 'active'
-UNION ALL
-SELECT 'DO', '79c-1', 'D0079C', 'active'
-UNION ALL
-SELECT 'DO', '603', 'P62830603', 'active'
-UNION ALL
-SELECT 'DO', '9255', '4P089255', 'active'
-UNION ALL
-SELECT 'DO', 'CH9276-1', 'CH9276-1', 'active'
-UNION ALL
-SELECT 'DO', '9116-4', 'LY9116', 'active'
-UNION ALL
-SELECT 'DO', '6004', 'P49746004', 'active'
-UNION ALL
-SELECT 'DO', 'AQL9276', 'AQL9276', 'active'
-UNION ALL
-SELECT 'DO', '9140-4', 'LY9140', 'active'
-UNION ALL
-SELECT 'DO', 'KCN', 'D01KCN', 'active'
-UNION ALL
-SELECT 'DO', 'KCT', 'D01KCT', 'active'
-UNION ALL
-SELECT 'DO', 'NKCT', 'NKCT', 'active'
-UNION ALL
-SELECT 'DO', '5770-12', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '1657-2', 'QC5-1657', 'active'
-UNION ALL
-SELECT 'DO', '1660-2', 'QC5-1660', 'active'
-UNION ALL
-SELECT 'DO', '9902', 'P66869902', 'active'
-UNION ALL
-SELECT 'DO', 'D027U8', 'D027U8', 'active'
-UNION ALL
-SELECT 'DO', '9968', 'QC8-9968', 'active'
-UNION ALL
-SELECT 'DO', '0977-6', '6A3-0977', 'active'
-UNION ALL
-SELECT 'DO', 'D02N23', 'D02N23', 'active'
-UNION ALL
-SELECT 'DO', '5770-r19', 'QC5-5770', 'active'
-UNION ALL
-SELECT 'DO', '5120', '30375120', 'active'
-UNION ALL
-SELECT 'DO', 'D02N3', 'D02N3', 'active'
-UNION ALL
-SELECT 'DO', '9024', 'P32679024', 'active'
-UNION ALL
-SELECT 'DO', '5140', '30375140', 'active'
-) AS s
-JOIN processes p ON UPPER(TRIM(p.process_code))=UPPER(TRIM(s.process_code))
-ON DUPLICATE KEY UPDATE product_code=VALUES(product_code), status='active' ;
 
 -- ============================================================================
 -- 4. ĐỊNH MỨC BIẾN THỂ - GIỮ NGUYÊN SỐ THẬP PHÂN
@@ -16684,7 +15150,6 @@ SELECT 'Công đoạn' AS nhom, COUNT(*) AS so_luong FROM processes
 UNION ALL SELECT 'Công nhân', COUNT(*) FROM workers
 UNION ALL SELECT 'Máy', COUNT(*) FROM machines
 UNION ALL SELECT 'Phân công', COUNT(*) FROM worker_processes
-UNION ALL SELECT 'Ánh xạ sản phẩm', COUNT(*) FROM product_aliases
 UNION ALL SELECT 'Định mức biến thể', COUNT(*) FROM product_standard_variants
 UNION ALL SELECT 'Định mức đang dùng', COUNT(*) FROM product_standards
 UNION ALL SELECT 'Trừ giờ', COUNT(*) FROM deduction_types
@@ -16724,7 +15189,7 @@ WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ','
  '26','M26','MAY26','MAY-26','MACHINE26','MACHINE-26');
 
 UPDATE machines m JOIN processes p ON p.id = m.process_id
-SET m.max_workers_per_machine = 4, m.output_basis = 'MACHINE'
+SET m.output_basis = 'MACHINE'
 WHERE p.process_code = 'GC' AND UPPER(REPLACE(REPLACE(TRIM(m.machine_code),' ',''),'MÁY','MAY')) IN
 ('5','05','M5','M05','MAY5','MAY05','MAY-5','MACHINE5','MACHINE-5',
  '6','06','M6','M06','MAY6','MAY06','MAY-6','MACHINE6','MACHINE-6',
@@ -19588,7 +18053,6 @@ SELECT 'Công đoạn' AS nhom, COUNT(*) AS so_luong FROM processes
 UNION ALL SELECT 'Công nhân', COUNT(*) FROM workers
 UNION ALL SELECT 'Máy', COUNT(*) FROM machines
 UNION ALL SELECT 'Phân công', COUNT(*) FROM worker_processes
-UNION ALL SELECT 'Ánh xạ sản phẩm', COUNT(*) FROM product_aliases
 UNION ALL SELECT 'Định mức biến thể', COUNT(*) FROM product_standard_variants
 UNION ALL SELECT 'Định mức máy đang dùng', COUNT(*) FROM product_machine_standards WHERE is_active=1
 UNION ALL SELECT 'Định mức máy Book2', COUNT(*) FROM product_machine_standards WHERE is_active=1 AND source_name='Book2(3).xlsx'
@@ -19792,7 +18256,6 @@ SELECT 'Công đoạn đang hoạt động' AS nhom, COUNT(*) AS so_luong FROM p
 UNION ALL SELECT 'Công nhân đang hoạt động', COUNT(*) FROM workers WHERE status='active'
 UNION ALL SELECT 'Máy đang hoạt động', COUNT(*) FROM machines WHERE status='active'
 UNION ALL SELECT 'Phân công công nhân', COUNT(*) FROM worker_processes
-UNION ALL SELECT 'Ánh xạ sản phẩm', COUNT(*) FROM product_aliases WHERE status='active'
 UNION ALL SELECT 'Định mức biến thể', COUNT(*) FROM product_standard_variants WHERE status='active'
 UNION ALL SELECT 'Định mức đang dùng', COUNT(*) FROM product_standards WHERE status='active'
 UNION ALL SELECT 'Định mức máy Book2(4)', COUNT(*) FROM product_machine_standards WHERE is_active=1 AND source_name='Book2(4).xlsx'
@@ -19827,3 +18290,9 @@ FROM machines m JOIN processes p ON p.id=m.process_id
 WHERE p.process_code IN ('GC','MAI','DO','CAN','EP') AND m.status='active'
 GROUP BY p.process_code
 ORDER BY FIELD(p.process_code,'GC','MAI','DO','CAN','EP');
+
+-- KTC 064: GC first-pass observation eligibility.
+UPDATE product_standards ps JOIN processes p ON p.id=ps.process_id
+SET ps.gc_kqd_first_enabled=1
+WHERE UPPER(TRIM(p.process_code))='GC'
+AND UPPER(TRIM(ps.product_code)) IN ('4563','7133','6773','9477','6270','3880','1657','5091','9968','598','1660','2801','7630','8052','9740','9565','6262');

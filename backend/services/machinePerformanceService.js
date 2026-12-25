@@ -27,18 +27,24 @@ const aggregateMachineDefects = (lines = []) => {
   return [...merged.values()];
 };
 
-const calculateMachineLinePerformance = (line = {}) => {
+const calculateMachineLinePerformance = (line = {}, can = false, isMai = false) => {
   const ok = Math.max(0, safeNumber(line.ok_quantity));
   // Production quantity is authoritative from the saved report line.
   // Defect detail is a breakdown and must never rewrite the saved NG total.
   const defects = parseDefects(line.defects ?? line.defects_json);
   const ng = Math.max(0, safeNumber(line.ng_quantity));
   const countedNg = ng;
-  const physicalOutput = ok + ng;
-  const countedOutput = ok + countedNg;
+  const physicalOutput = can === true ? (Math.round(ok * 100) + Math.round(ng * 100)) / 100 : ok + ng;
+  const countedOutput = can === true ? physicalOutput : ok + countedNg;
   const machineHours = Math.max(0, safeNumber(line.machine_time_hours));
   const standardOutput = Math.max(0, safeNumber(line.standard_output));
-  const maximumOutput = Math.max(0, safeNumber(line.maximum_output)) || standardOutput * machineHours;
+  const nullableNumber = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+  const savedMaximum = nullableNumber(line.maximum_output);
+  const runHours = nullableNumber(line.actual_time_hours);
+  const runStandard = nullableNumber(line.standard_output);
+  const maximumOutput = isMai ? savedMaximum ?? (runHours === null || runStandard === null ? null : runStandard * runHours)
+    : Math.max(0, safeNumber(line.maximum_output)) || standardOutput * machineHours;
+  const runHoursStatus = isMai && runHours === null ? 'MISSING_RUN_HOURS' : null;
   const earnedStandardHours = standardOutput > 0 ? countedOutput / standardOutput : 0;
 
   return {
@@ -51,7 +57,8 @@ const calculateMachineLinePerformance = (line = {}) => {
     counted_output: countedOutput,
     maximum_output: maximumOutput,
     earned_standard_hours: earnedStandardHours,
-    machine_efficiency_percent: maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
+    machine_efficiency_percent: maximumOutput === null ? null : maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
+    runHoursStatus,
     ok_rate_percent: physicalOutput > 0 ? (ok / physicalOutput) * 100 : 0,
     ng_rate_percent: physicalOutput > 0 ? (ng / physicalOutput) * 100 : 0,
   };
@@ -87,17 +94,90 @@ const calculateManualPerformance = (report = {}) => {
     workerPerformance: {
       actual_worker_hours: actualWorkerHours,
       earned_standard_hours: earnedStandardHours,
-      efficiency_percent: actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
+      efficiency_percent: actualWorkerHours === null ? null : actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
     },
   };
 };
 
-const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => {
+const nullableHours = value => value == null || value === '' || !Number.isFinite(Number(value)) || Number(value)<0 ? null : Number(value);
+const netHours = (gross, deduction) => {
+  const g = nullableHours(gross), d = nullableHours(deduction);
+  // An impossible stored deduction is incomplete accounting, never zero worked hours.
+  return g === null || d === null || d > g ? null : g - d;
+};
+// Physical production is event-scoped, never the sum of worker participation lines.
+// This separate projection does not rewrite worker-credit or legacy line metrics.
+const calculateGcPhysicalEventOutput = (machineLines = [], physicalEvents = new Map(), context) => {
+  const lines = Array.isArray(machineLines) ? machineLines : [];
+  const events = physicalEvents instanceof Map ? physicalEvents : new Map();
+  const seen = context?.seenEvents instanceof Set ? context.seenEvents : new Set();
+  let totalOk = 0, totalNg = 0, totalOutput = 0, eventCount = 0;
+  // Commit event identity only after every new event in this batch validates.
+  // Otherwise an invalid second event would suppress a valid first event on retry.
+  const pendingIds = new Set();
+  for (const line of lines) {
+    const rawId = line?.machine_event_id;
+    // A present but malformed link is broken physical provenance, not legacy
+    // unlinked production. Do not silently turn it into a zero-event batch.
+    if (rawId == null || String(rawId).trim() === '') continue;
+    const id = Number(rawId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
+    if (seen.has(id) || pendingIds.has(id)) continue;
+    const event = events.get(id);
+    if (!event || String(event.status || '').toLowerCase() !== 'approved') {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
+    // SQL NULL and empty strings are unknown, not legitimate zero production.
+    if ([event.physical_ok_quantity, event.physical_ng_quantity, event.physical_total_output]
+      .some(value => value == null || String(value).trim() === '')) {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
+    const ok = Number(event.physical_ok_quantity);
+    const ng = Number(event.physical_ng_quantity);
+    const output = Number(event.physical_total_output);
+    if (![ok, ng, output].every(v => Number.isSafeInteger(v) && v >= 0)
+      || !Number.isSafeInteger(ok + ng) || ok + ng !== output
+      || !Number.isSafeInteger(totalOk + ok)
+      || !Number.isSafeInteger(totalNg + ng)
+      || !Number.isSafeInteger(totalOutput + output)) {
+      return { total_ok: null, total_ng: null, total_output: null, event_count: null };
+    }
+    pendingIds.add(id);
+    totalOk += ok; totalNg += ng; totalOutput += output; eventCount += 1;
+  }
+  for (const id of pendingIds) seen.add(id);
+  return { total_ok: totalOk, total_ng: totalNg, total_output: totalOutput, event_count: eventCount };
+};
+
+const calculateReportPerformance = ({ report = {}, machineLines = [], physicalEvents = new Map() } = {}) => {
   const rawLines = Array.isArray(machineLines) ? machineLines : [];
   const mode = String(report.operation_mode || "").trim().toUpperCase();
-  if (mode === "MANUAL" || rawLines.length === 0) return calculateManualPerformance(report);
+  let extra = report.extra_data;
+  if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { extra = null; } }
+  const gcMachine = mode === 'MACHINE' && (String(report.process_code || '').trim().toUpperCase() === 'GC' || Number(report.process_id) === 1);
+  const authoritativeGC = gcMachine && (Boolean(extra?.gc_group_request_id) || rawLines.some(line => Number(line.machine_event_id) > 0));
+  const isMai = String(report.process_code || '').trim().toUpperCase() === 'MAI' || (!String(report.process_code || '').trim() && Number(report.process_id) === 2);
+  const maiMachine = isMai && mode === 'MACHINE';
+  if (mode === "MANUAL" || (!gcMachine && !maiMachine && rawLines.length === 0)) return calculateManualPerformance(report);
 
-  const lines = rawLines.map(calculateMachineLinePerformance);
+  const can = Number(report.process_id) === 8 || String(report.process_code || '').toUpperCase() === 'CAN';
+  const seen = new Set();
+  const lines = rawLines.map(line => {
+    const result = calculateMachineLinePerformance(line, can, isMai);
+    if (!authoritativeGC) return result;
+    const id = Number(line.machine_event_id);
+    const event = physicalEvents.get(id);
+    const hours = id > 0 ? netHours(event?.machine_time_hours, event?.physical_deduction_hours) : null;
+    const duplicate = id > 0 && seen.has(id);
+    if (id > 0) seen.add(id);
+    const physicalHours = duplicate ? 0 : hours;
+    const maximum = physicalHours === null ? null : Math.max(0, safeNumber(line.standard_output)) * physicalHours;
+    // Keep the original participation hours on the line.
+    return { ...result, physical_machine_hours: physicalHours, maximum_output: maximum,
+      machine_efficiency_percent: maximum === null ? null : maximum > 0 ? result.counted_output / maximum * 100 : 0 };
+  });
   const machineCount = lines.length;
   let totalOk = 0;
   let totalNg = 0;
@@ -111,18 +191,15 @@ const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => 
     totalNg += line.ng_quantity;
     physicalOutput += line.physical_output;
     countedOutput += line.counted_output;
-    maximumOutput += line.maximum_output;
+    maximumOutput = maximumOutput === null || line.maximum_output === null ? null : maximumOutput + line.maximum_output;
     earnedStandardHours += line.earned_standard_hours;
-    totalMachineHours += Math.max(0, safeNumber(line.machine_time_hours));
+    const hours = authoritativeGC ? line.physical_machine_hours : Math.max(0, safeNumber(line.machine_time_hours));
+    totalMachineHours = totalMachineHours === null || hours === null ? null : totalMachineHours + hours;
   }
-  // GC (Gia công) máy không còn thu thập actual_time cấp báo cáo (xem reportValidation.js:
-  // isGiaCongMachineReport); report.actual_time khi đó hợp lệ bằng 0. Dùng tổng giờ máy làm
-  // giờ công nhân trong trường hợp đó, cùng quy tắc với giaCongMachineAccounting.js và các
-  // service Excel (commonProcessMonthlyExcelService.js/companyExcelExportService.js) đã dùng.
-  // Các công đoạn máy khác (Mài, Đo, Ép, Cán) luôn có actual_time > 0 nên fallback này
-  // không ảnh hưởng tới chúng.
+  // Worker attendance is independent of machine hours, including historical GC rows without group data.
   const reportedActualHours = Math.max(0, safeNumber(report.actual_time));
-  const actualWorkerHours = reportedActualHours > 0 ? reportedActualHours : totalMachineHours;
+  const actualWorkerHours = gcMachine ? netHours(report.worker_group_total_hours, report.worker_group_deduction_hours) : reportedActualHours > 0 ? reportedActualHours : totalMachineHours;
+  if ((gcMachine || maiMachine) && !lines.length) { totalMachineHours = null; maximumOutput = null; }
   const machineDefects = aggregateMachineDefects(lines);
 
   return {
@@ -132,22 +209,23 @@ const calculateReportPerformance = ({ report = {}, machineLines = [] } = {}) => 
     manualPerformance: null,
     machinePerformance: {
       machine_count: machineCount,
+      runHoursStatus: maiMachine && (!lines.length || lines.some(line => line.runHoursStatus === 'MISSING_RUN_HOURS')) ? 'MISSING_RUN_HOURS' : null,
       total_machine_hours: totalMachineHours,
-      total_ok: totalOk,
-      total_ng: totalNg,
-      physical_output: physicalOutput,
-      counted_output: countedOutput,
+      total_ok: gcMachine && !lines.length ? null : totalOk,
+      total_ng: gcMachine && !lines.length ? null : totalNg,
+      physical_output: gcMachine && !lines.length ? null : physicalOutput,
+      counted_output: gcMachine && !lines.length ? null : countedOutput,
       maximum_output: maximumOutput,
-      efficiency_percent: maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
-      ok_rate_percent: physicalOutput > 0 ? (totalOk / physicalOutput) * 100 : 0,
-      ng_rate_percent: physicalOutput > 0 ? (totalNg / physicalOutput) * 100 : 0,
+      efficiency_percent: gcMachine && !lines.length || maximumOutput === null ? null : maximumOutput > 0 ? (countedOutput / maximumOutput) * 100 : 0,
+      ok_rate_percent: gcMachine && !lines.length ? null : physicalOutput > 0 ? (totalOk / physicalOutput) * 100 : 0,
+      ng_rate_percent: gcMachine && !lines.length ? null : physicalOutput > 0 ? (totalNg / physicalOutput) * 100 : 0,
     },
     workerPerformance: {
       actual_worker_hours: actualWorkerHours,
       earned_standard_hours: earnedStandardHours,
-      efficiency_percent: actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
+      efficiency_percent: actualWorkerHours === null ? null : actualWorkerHours > 0 ? (earnedStandardHours / actualWorkerHours) * 100 : 0,
     },
   };
 };
 
-module.exports = { parseDefects, calculateMachineLinePerformance, calculateManualPerformance, calculateReportPerformance };
+module.exports = { parseDefects, calculateMachineLinePerformance, calculateManualPerformance, calculateReportPerformance, calculateGcPhysicalEventOutput };

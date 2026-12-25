@@ -1,3 +1,8 @@
+const { invalidateDashboardCache } = require("./dashboardSummaryCache");
+const {KEY:FINGERPRINT_KEY,fingerprint,assertFingerprint}=require("./submissionRequestFingerprint");
+const {parseExtraData}=require("../../shared/productionMetricPrimitives.cjs");
+const { prepareGcWorkerGroup, gcGroupMetadata, createWorkerGroup } = require('./gcSubmissionAccounting');
+const { validateGcGroupHours } = require('./gcGroupHoursValidator');
 const { enforceDailyWorkerHours } = require("../models/productionTempDailyHoursPolicy");
 const { resolveMasterDetails } = require("./productionTempMasterDetailsService");
 const { validateChildTotals } = require("../domain/productionTempChildTotals");
@@ -64,6 +69,7 @@ const findExistingClientRequest = async (data, executor = db) => {
     // Exact child request IDs take precedence; a group retry returns every child report.
     const matches = await query(executor,
         `SELECT id, status, client_request_id,
+                JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$._ktc_request_fingerprint_v1')) AS request_fingerprint,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.gc_group_request_id')) AS gc_group_request_id,
                 JSON_UNQUOTE(JSON_EXTRACT(extra_data, '$.machine_group_request_id')) AS machine_group_request_id
            FROM production_reports_temp
@@ -74,14 +80,16 @@ const findExistingClientRequest = async (data, executor = db) => {
           ORDER BY id ASC`,
         [workerId, requestId, requestId, requestId]);
     const exact = matches.find((row) => String(row.client_request_id || "") === requestId);
-    if (exact) return exact;
+    if (exact) { assertFingerprint([exact],data.extra_data?.[FINGERPRINT_KEY]); const {request_fingerprint,...publicRow}=exact; return publicRow; }
     if (!matches.length) return null;
     const grouped = matches.filter((row) =>
         String(row.gc_group_request_id || "") === requestId
         || String(row.machine_group_request_id || "") === requestId
     );
     if (!grouped.length) return null;
-    return { ...grouped[0], machine_group_ids: grouped.map((row) => Number(row.id)) };
+    assertFingerprint(grouped,data.extra_data?.[FINGERPRINT_KEY]);
+    const {request_fingerprint,...publicRow}=grouped[0];
+    return { ...publicRow, machine_group_ids: grouped.map((row) => Number(row.id)) };
 };
 
 const idempotent = (row) => ({
@@ -145,6 +153,10 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const wrapped = payload && typeof payload === "object" && payload.data && typeof payload.data === "object";
     const raw = wrapped ? payload.data : payload;
     const data = { ...(raw || {}), worker_id: raw?.worker_id ?? raw?.workerId ?? null };
+    // All underscore-prefixed controls and group identities are server-owned.
+    for(const key of Object.keys(data))if(key.startsWith('_'))delete data[key];
+    data.extra_data=parseExtraData(data.extra_data,true);
+    for(const key of ['gc_group_request_id','gc_group_machine_count','gc_group_machine_index','gc_split_report','machine_group_request_id','machine_group_count','machine_group_index'])delete data.extra_data[key];
     const defectsInput = wrapped ? (Array.isArray(payload.defects) ? payload.defects : []) : (Array.isArray(legacyDefects) ? legacyDefects : []);
     const deductionsInput = wrapped ? (Array.isArray(payload.deductions) ? payload.deductions : []) : (Array.isArray(legacyDeductions) ? legacyDeductions : []);
     const machineLines = wrapped ? (Array.isArray(payload.machineLines) ? payload.machineLines : []) : (Array.isArray(legacyMachineLines) ? legacyMachineLines : []);
@@ -154,38 +166,61 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
     const requestId = String(data.client_request_id || "").trim();
     if (!requestId) { const e = new Error("Thiếu mã yêu cầu gửi báo cáo"); e.status = 400; e.code = "CLIENT_REQUEST_ID_REQUIRED"; e.isPublic = true; throw e; }
 
+    data.client_request_id=requestId;
+    data.extra_data[FINGERPRINT_KEY]=fingerprint(data,defectsInput,deductionsInput,machineLines);
     const existingRequest = await findExistingClientRequest(data, executor);
     if (existingRequest) return idempotent(existingRequest);
 
-    const processCode = String(data.process_code || data.extra_data?.process_code || "").trim().toUpperCase();
-    if (Number(data.process_id) === 60006 || Number(data.process_id) === 30002 || processCode === "CVK") {
-        data.process_id = 30002; data.process_code = "CVK";
-        await enforceDailyWorkerHours(data, executor);
-        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, { acquireConnection });
-    }
-
-    await enforceDailyWorkerHours(data, executor, machineLines);
-    data._daily_hours_machine_lines = machineLines;
-    // Resolve process BEFORE deciding whether to split. The daily-hours guard can
-    // be disabled, and clients commonly send process_id without process_code.
-    // Resolving only later in the transaction silently saved all MAI lines under
-    // one parent. Reuse this lookup in the existing transaction preflight.
-    const authoritativeProcess = await query(executor,
+    // Resolve the authoritative process before any CVK dispatch. A client-supplied
+    // process_code (including extra_data.process_code) must never reroute an
+    // XLBV report into the legacy CVK producer and bypass worker classification.
+    const isLegacyCvkAlias = Number(data.process_id) === 60006;
+    const requestedProcess = await query(executor,
         `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [Number(data.process_id)]);
+    // Legacy 60006 may alias CVK only when the ID is genuinely absent.
+    // If that ID has been reassigned (including to XLBV), use its real identity.
+    const legacyAliasMissing = isLegacyCvkAlias && !requestedProcess?.[0];
+    const authoritativeProcess = legacyAliasMissing
+        ? await query(executor, `SELECT process_code FROM processes WHERE id=? LIMIT 1`, [30002])
+        : requestedProcess;
     const authoritativeCode = String(authoritativeProcess?.[0]?.process_code || "").trim().toUpperCase();
     if (!authoritativeCode) {
         const error = new Error("Không xác định được công đoạn báo cáo");
         error.status = 422; error.code = "PROCESS_CODE_NOT_FOUND"; error.isPublic = true;
         throw error;
     }
+    if (authoritativeCode !== "XLBV" && Object.hasOwn(data.extra_data, "xlbv_mapping_v1")) {
+        const error = new Error("Mapping XLBV không khớp công đoạn được xác nhận");
+        error.status = 422; error.code = "XLBV_SUBMISSION_PROCESS_MAPPING_CONFLICT"; error.isPublic = true;
+        throw error;
+    }
     data.process_code = authoritativeCode;
     data._resolved_process_code = authoritativeCode;
+    // New K2 submissions require explicit shortage hours; legacy reads/edits remain unchanged.
+    if (authoritativeCode === "K2") {
+        const { shortageHours } = require("../../shared/inspectionK2Workbook.cjs");
+        const f = shortageHours(data.extra_data);
+        if (!f.present || !f.valid) {
+            throw Object.assign(new Error("Thiếu hoặc sai thời gian thiếu sản lượng Kiểm 2 (F)"), {
+                status: 422, code: "K2_SHORTAGE_HOURS_REQUIRED", isPublic: true
+            });
+        }
+    }
+    if (authoritativeCode === "CVK") {
+        data.process_id = legacyAliasMissing ? 30002 : Number(data.process_id);
+        await enforceDailyWorkerHours(data, executor);
+        return nonProductWorkService.createCompleteReport({ data, defects: defectsInput, deductions: deductionsInput, audit }, { acquireConnection });
+    }
+    data._daily_hours_machine_lines = machineLines;
+    const gcWorkerGroup = authoritativeCode === "GC" && String(data.operation_mode ?? data.operationMode ?? "").toUpperCase() === "MACHINE" ? prepareGcWorkerGroup(data, requestId) : null;
+    if (!gcWorkerGroup) await enforceDailyWorkerHours(data, executor, machineLines);
+    else { data.extra_data = { ...data.extra_data, ...gcGroupMetadata(requestId, machineLines.length || 1) }; data._skip_daily_hours_enforcement = true; }
     // MAI records each entered production run as its own pending report, even when
     // machine and product repeat. DO/CAN/EP retain their existing grouping rules;
     // GC retains its shared-machine accounting and per-line split behavior.
     const reportMachineLines = String(data.process_code || "").trim().toUpperCase() === "MAI"
         ? machineLines
-        : isMaiProcess(data) ? groupMaiMachineProductLines(machineLines) : machineLines;
+        : isMaiProcess(data) ? groupMaiMachineProductLines(machineLines, data) : machineLines;
     const splitMachines = shouldSplitMachineReports(data, reportMachineLines);
     return runSerializedSubmission(submissionQueueKey(data, machineLines), async () => {
         // No second pre-transaction idempotency lookup here: sequential retries already returned above,
@@ -205,6 +240,47 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
 
         const training = await resolveInitialTrainingSnapshot({ executor, workerId: data.worker_id, processId: data.process_id, workDate: data.work_date, trainingPercent: data.training_percent });
         data.training_percent_snapshot = Number(training);
+        // XLBV classification is explicitly selected by the worker, never inferred
+        // from product, hours or output. Persist the owner-approved v1 snapshot.
+        if (String(data._resolved_process_code || "").trim().toUpperCase() === "XLBV") {
+            const extra = data.extra_data || {};
+            const classification = String(extra.xlbv_classification || "").trim().toUpperCase();
+            if (classification) {
+                const { validate } = require('../../shared/xlbvMappingCandidate.cjs');
+                const { canonicalXlbvDecimals } = require('../../shared/xlbvDecimalSnapshot.cjs');
+                // Persist the same precision in SQL columns and the JSON mapping.
+                const canonical = canonicalXlbvDecimals(data);
+                data.actual_time = canonical.actual_time;
+                data.standard_output = canonical.standard_output;
+                data.training_percent_snapshot = canonical.training_percent_snapshot;
+                const eligibleInput = String(extra.xlbv_eligible_hours ?? "").trim();
+                const eligibleHours = classification === "DIRECT" && eligibleInput !== ""
+                    ? Number(eligibleInput) : classification === "DIRECT" ? NaN : 0;
+                const description = String(extra.xlbv_work_description || "").trim();
+                const mapping = {
+                    version: "xlbv-v1", maxReportHours: 12, classification,
+                    workerHours: Number(data.actual_time),
+                    eligibleHours, trainingFactor: Number(data.training_percent_snapshot) / 100,
+                    hourlyRate: Number(data.standard_output) || 0,
+                    output: Number(data.actual_output) || 0,
+                    ok: Number(data.tt_ok) || 0,
+                    ng: Number(data.tt_ng) || 0,
+                    description
+                };
+                if (!validate(mapping, { maxReportHours: mapping.maxReportHours })) {
+                    throw Object.assign(new Error('Thông tin phân loại XLBV chưa hợp lệ'), {
+                        status: 422, code: 'INVALID_XLBV_WORKER_MAPPING', isPublic: true
+                    });
+                }
+                data.extra_data = { ...extra, xlbv_mapping_v1: mapping };
+            } else {
+                // New XLBV submissions must be explicitly classified. Existing
+                // approved/historical rows are not modified by this guard.
+                throw Object.assign(new Error('Thiếu lựa chọn loại công việc XLBV'), {
+                    status: 422, code: 'XLBV_WORKER_CLASSIFICATION_REQUIRED', isPublic: true
+                });
+            }
+        }
         data.standard_version_id = data.standard_version_id || null;
         data.machine_standard_id = data.machine_standard_id || null;
 
@@ -276,13 +352,19 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                 }
             }
             try {
+                if (gcWorkerGroup) {
+                    await query(parentConnection, "SELECT id FROM workers WHERE id=? FOR UPDATE", [workerId]);
+                    await validateGcGroupHours(parentConnection, gcWorkerGroup);
+                    await createWorkerGroup(parentConnection, gcWorkerGroup);
+                }
                 if (splitMachines) {
                     // Keep each production run as its own report (including repeated machine/product), but batch all
                     // parent INSERTs and ID resolution into two SQL statements.
                     const groupedChildren = reportMachineLines.map((line, index) => {
                         const childLines = line._source_machine_lines || [line];
                         const childData = splitMachineLinePayload(data, childLines, requestId, index, reportMachineLines.length);
-                        childData._skip_daily_hours_enforcement = index > 0;
+                        childData._skip_daily_hours_enforcement = Boolean(gcWorkerGroup) || index > 0;
+                        if (gcWorkerGroup) childData.extra_data = { ...childData.extra_data, ...gcGroupMetadata(requestId, reportMachineLines.length, index) };
                         return { childLines, childData };
                     });
                     const groupedIds = await createModel.createMany(
@@ -300,11 +382,11 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                         // in preflight. Re-querying defect_types/deduction_types for every child
                         // exhausted Cloudflare's 50-subrequest budget on four-line MAI reports.
                         const resolved = preResolvedChildren[index];
-                        defectGroups.push({ tempReportId: tempId, items: resolved.defects });
+                        defectGroups.push({ tempReportId: tempId, processId: data.process_id, items: resolved.defects });
                         deductionGroups.push({ tempReportId: tempId, items: resolved.deductions });
                         // Persist the original line for each MAI run. Other supported
                         // processes may still provide grouped machine/product rows.
-                        machineLineGroups.push({ tempReportId: tempId, machineLines: [reportMachineLines[index]] });
+                        machineLineGroups.push({ tempReportId: tempId, processId: data.process_id, machineLines: [reportMachineLines[index]] });
                     }
                     await createModel.createDefectsBatch(defectGroups, parentConnection);
                     await createModel.createDeductionsBatch(deductionGroups, parentConnection);
@@ -316,9 +398,10 @@ const createCompleteReport = async (payload = {}, legacyDefects, legacyDeduction
                     createdIds.push(Number(tempId));
                     await createModel.createDefects(tempId, data.process_id, defects, parentConnection);
                     await createModel.createDeductions(tempId, data.process_id, deductions, parentConnection);
-                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true }); // inserted in this transaction: no old lines to read/delete
+                    await createModel.replaceMachineLines(tempId, machineLines, parentConnection, { isNewReport: true, processId: data.process_id }); // inserted in this transaction: no old lines to read/delete
                 }
                 await commit(parentConnection);
+                invalidateDashboardCache();
             } catch (error) {
                 await rollbackOrThrow(parentConnection, error);
                 if (error?.code === "ER_DUP_ENTRY") { const existing = await findExistingClientRequest(data, executor); if (existing) return idempotent(existing); }

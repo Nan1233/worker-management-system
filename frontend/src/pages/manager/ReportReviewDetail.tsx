@@ -271,8 +271,9 @@ export default function ReportReviewDetail() {
       const defectsPayload = (edit.defects || []).filter(x => n(x.quantity) > 0).map(x => ({ defect_type_id: Number(x.defect_type_id || x.id), defect_code: x.defect_code, defect_name: x.defect_name, quantity: n(x.quantity) }));
       const deductionsPayload = (edit.deductions || []).filter(x => n(x.hours) > 0).map(x => ({ deduction_type_id: Number(x.deduction_type_id || x.id), deduction_code: x.deduction_code, deduction_name: x.deduction_name, hours: n(x.hours) }));
       const dt = deductionsPayload.reduce((s, x) => s + x.hours, 0);
-      const ng = defectsPayload.reduce((s, x) => s + x.quantity, 0);
-      const payload: ProductionReport = { ...edit, work_date: String(edit.work_date || "").slice(0, 10), actual_time: actual, deduction_time: dt, total_time: actual + dt, tt_ng: ng, actual_output: n(edit.tt_ok) + ng, defects: defectsPayload, deductions: deductionsPayload, reason: source === "approved" ? changeReason.trim() : undefined };
+      const can = Number(edit.process_id) === 8;
+      const ng = can ? defectsPayload.reduce((s, x) => s + Math.round(x.quantity * 100), 0) / 100 : defectsPayload.reduce((s, x) => s + x.quantity, 0);
+      const payload: ProductionReport = { ...edit, work_date: String(edit.work_date || "").slice(0, 10), actual_time: actual, deduction_time: dt, total_time: actual + dt, tt_ng: ng, actual_output: can ? (Math.round(n(edit.tt_ok)*100)+Math.round(ng*100))/100 : n(edit.tt_ok) + ng, defects: defectsPayload, deductions: deductionsPayload, reason: source === "approved" ? changeReason.trim() : undefined };
       const result = await updateReport(Number(report.id), payload, source, source === "approved" ? (report.updated_at || null) : null);
       const refreshed = await getReportById(Number(report.id), source);
       setReport(refreshed || { ...payload, ...(result?.data || {}) });
@@ -287,7 +288,8 @@ export default function ReportReviewDetail() {
   const setDefectQty = (index: number, value: number) => setEdit(cur => {
     if (!cur) return cur;
     const defects = [...(cur.defects || [])]; defects[index] = { ...defects[index], quantity: Math.max(0, value) };
-    const ng = defects.reduce((s, x) => s + n(x.quantity), 0); return { ...cur, defects, tt_ng: ng, actual_output: n(cur.tt_ok) + ng };
+    const can = Number(cur.process_id) === 8;
+    const ng = can ? defects.reduce((s, x) => s + Math.round(n(x.quantity)*100), 0)/100 : defects.reduce((s, x) => s + n(x.quantity), 0); return { ...cur, defects, tt_ng: ng, actual_output: can ? (Math.round(n(cur.tt_ok)*100)+Math.round(ng*100))/100 : n(cur.tt_ok) + ng };
   });
   const setDeductionMinutes = (index: number, value: number) => setEdit(cur => {
     if (!cur) return cur;
@@ -340,7 +342,7 @@ export default function ReportReviewDetail() {
             <label>Mã máy<input value={edit.machine_no || ""} onChange={e => setEditField("machine_no", e.target.value)} /></label>
             <label>Mã sản phẩm<input value={edit.product_name || ""} onChange={e => setEditField("product_name", e.target.value)} /></label>
             <label>% học việc<input type="number" min="0" max="100" value={n(edit.training_percent)} onChange={e => setEditField("training_percent", n(e.target.value))} /></label>
-            <label>TT OK<input type="number" min="0" value={n(edit.tt_ok)} onChange={e => setEditField("tt_ok", n(e.target.value))} disabled={nonStandard} /></label>
+            <label>TT OK<input type="number" step={Number(edit.process_id)===8?"0.01":"1"} min="0" value={n(edit.tt_ok)} onChange={e => setEditField("tt_ok", n(e.target.value))} disabled={nonStandard} /></label>
             <label>Giờ thực tế<input type="number" min="0" value={hours} onChange={e => setHours(e.target.value)} /></label>
             <label>Phút thực tế<input type="number" min="0" max="59" value={minutes} onChange={e => setMinutes(e.target.value)} /></label>
           </div>

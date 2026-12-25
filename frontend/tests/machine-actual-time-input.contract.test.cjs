@@ -40,7 +40,7 @@ test("submission payload sends actual_time_hours and derives machine_time_hours 
   assert.match(payload, /actual_time_hours:lineActualTimeHours, machine_time_hours:lineActualTimeHours\+lineDeductionHours/);
 });
 
-test("edit flow repopulates the actual-time field from stored gross minus deduction, not the raw stored total", () => {
-  assert.match(edit, /actualTimeHours = Math\.max\(0, n\(line\.machine_time_hours\) - deductionTimeHours\)/);
-  assert.match(edit, /const time = hm\(actualTimeHours\)/);
+test("edit flow preserves MAI saved runtime including unknown and derives other runtime from gross minus deduction", () => {
+  assert.match(edit, /actualTimeHours = isMai \? line\.actual_time_hours : Math\.max\(0, n\(line\.machine_time_hours\) - deductionTimeHours\)/);
+  assert.match(edit, /const time = actualTimeHours == null \|\| s\(actualTimeHours\)\.trim\(\) === "" \? \{ hours: "", minutes: "" \} : hm\(Number\(actualTimeHours\)\)/);
 });

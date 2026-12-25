@@ -146,6 +146,16 @@ exports.list = async (req, res, next) => {
   }
 };
 
+function validateGcStandardType(processId, productCode, workType) {
+  if (Number(processId) !== 1) return;
+  const code = String(productCode || '').trim().toUpperCase();
+  const type = String(workType || '').trim().toUpperCase();
+  if (['XUATNHAP','KTCD','TAIPP'].includes(code)) return;
+  if (!['CUT','CAT','CẮT','LONG','LONG TAY','LỒNG'].includes(type)) {
+    throw Object.assign(new Error('Định mức GC cần loại công việc Cắt hoặc Lồng'), {status:422,code:'GC_WORK_TYPE_REQUIRED'});
+  }
+}
+
 exports.create = async (req,res,next) => {
   try {
     if (!requireMasterPermission(req,res) || !requireAdminForManagers(req,res)) return;
@@ -162,6 +172,7 @@ exports.create = async (req,res,next) => {
       await assertGcMachineCode(payload.process_id, payload.machine_code);
     }
     if (req.params.resource === 'standards') {
+      validateGcStandardType(payload.process_id, payload.product_code, payload.work_type);
       // work_type is NOT NULL in TiDB; older clients may omit it.
       payload.work_type = String(payload.work_type || '').trim() || 'standard';
       payload.product_code = String(payload.product_code || '').trim();
@@ -206,6 +217,11 @@ exports.update = async (req,res,next) => {
         const [machineRows] = await connection.query('SELECT machine_code FROM machines WHERE id=? LIMIT 1', [id]);
         const targetMachineCode = 'machine_code' in payload ? payload.machine_code : machineRows[0]?.machine_code;
         await assertGcMachineCode(targetProcessId, targetMachineCode, connection);
+      }
+      if (req.params.resource === 'standards' && ['process_id','product_code','work_type'].some(key => key in payload)) {
+        const [standardRows] = await connection.query('SELECT product_code, work_type FROM product_standards WHERE id=? FOR UPDATE', [id]);
+        const existing = standardRows[0];
+        validateGcStandardType(payload.process_id ?? existingProcessId, payload.product_code ?? existing?.product_code, payload.work_type ?? existing?.work_type);
       }
       const {fields,values} = masterWriteFields(cfg,payload);
       const [result] = await connection.query(`UPDATE ${cfg.table} SET ${fields.map(field => field + '=?').join(', ')} WHERE id=?`,[...values,id]);

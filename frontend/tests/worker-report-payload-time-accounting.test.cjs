@@ -20,6 +20,16 @@ function loadSubmissionModule() {
   compiledModule.paths = Module._nodeModulePaths(path.dirname(submissionPath));
   const originalLoad = Module._load;
   Module._load = function (request, parent, isMain) {
+    if (parent?.filename === submissionPath && request === './gcWorkerHours') {
+      const hoursPath = path.join(path.dirname(submissionPath), 'gcWorkerHours.ts');
+      const hoursModule = new Module(hoursPath, module);
+      hoursModule.filename = hoursPath;
+      hoursModule.paths = Module._nodeModulePaths(path.dirname(hoursPath));
+      hoursModule._compile(ts.transpileModule(fs.readFileSync(hoursPath, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+      }).outputText, hoursPath);
+      return hoursModule.exports;
+    }
     if (parent?.filename === submissionPath && request === './productSuggestionRules') {
       return {
         getFullProductCode: (alias) => alias,
@@ -64,6 +74,8 @@ function makeArgs(processCode) {
       workerName: 'Test Worker',
       trainingPercent: '100',
       machineNo: 'M1',
+      gcWorkerTotalHours: '9',
+      gcWorkerDeductionHours: '1',
       totalTime: '9',
       actualTime: '8',
       actualHours: '8',
@@ -148,6 +160,8 @@ test('GC machine-line payload preserves its established per-machine-only time co
   assert.equal(payload.actual_time, 0);
   assert.equal(payload.deduction_time, 0);
   assert.equal(payload.total_time, 0);
+  assert.equal(payload.worker_total_hours, 9);
+  assert.equal(payload.worker_deduction_hours, 1);
   assert.equal(payload.machine_lines[0].actual_time_hours, 8);
   assert.equal(payload.machine_lines[0].machine_time_hours, 9);
 });

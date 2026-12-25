@@ -1,9 +1,10 @@
-const { getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
+const { query, getConnection, beginReadCommittedTransaction, commit, rollback } = require("../models/productionTempModelShared");
 const NonProductWorkModel = require("../models/nonProductWorkCreateModel");
 const createModel = require("../models/productionTempCreateModel");
 const { resolveInitialTrainingSnapshot } = require("./trainingSnapshotService");
 const { buildLogicalDuplicateKey, normalizeNonProductWorkType } = require("../utils/logicalDuplicateReportIdentity");
 const { verifyDuplicateConfirmation } = require("./duplicateConfirmationService");
+const { parseExtraData } = require("../../shared/productionMetricPrimitives.cjs");
 
 const PROCESS_CODE = "CVK";
 // DB hiện tại: processes.id = 30002 cho process_code = CVK.
@@ -48,7 +49,19 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   const deductions = Array.isArray(payload?.deductions) ? payload.deductions : [];
   const audit = payload?.audit && typeof payload.audit === "object" ? payload.audit : {};
   const workerId = Number(data?.worker_id);
-  const workType = getWorkType(data);
+  const requestedProcessId = Number(data?.process_id);
+  // Normalize the serialized and object forms identically before reading work
+  // type or checking for an embedded XLBV mapping.
+  const incomingExtra = parseExtraData(data?.extra_data, true);
+  const workType = getWorkType({ ...data, extra_data: incomingExtra });
+  // This producer is also callable directly: never let it relabel an XLBV
+  // request or carry an XLBV mapping into a CVK report.
+  if (Object.hasOwn(incomingExtra, "xlbv_mapping_v1")
+      || String(data?.process_code || "").trim().toUpperCase() === "XLBV") {
+    const error = new Error("Không hỗ trợ chuyển báo cáo XLBV sang CVK");
+    error.status = 422; error.code = "XLBV_NON_PRODUCT_ROUTE_CONFLICT"; error.isPublic = true;
+    throw error;
+  }
   if (!Number.isInteger(workerId) || workerId <= 0) { const error = new Error("Không xác định được nhân viên"); error.status = 422; error.code = "WORKER_REQUIRED"; error.isPublic = true; throw error; }
   if (!ALLOWED_WORK_TYPES.has(workType)) { const error = new Error("Loại công việc CVK không hợp lệ"); error.status = 422; error.code = "NON_PRODUCT_WORK_TYPE_INVALID"; error.isPublic = true; throw error; }
 
@@ -68,13 +81,33 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
   data.tt_ng = 0;
   data.deduction_time = Number(data.deduction_time) || 0;
   data.work_type = workType;
-  data.extra_data = { ...(data.extra_data && typeof data.extra_data === "object" ? data.extra_data : {}), work_type: workType, process_code: PROCESS_CODE, non_product_work: true };
+  data.extra_data = { ...incomingExtra, work_type: workType, process_code: PROCESS_CODE, non_product_work: true };
 
   const logicalDuplicateKey = buildLogicalDuplicateKey({ workerId, processId: PROCESS_ID, processCode: PROCESS_CODE, workDate: data.work_date, shift: data.shift, operationMode: "MANUAL", machineNo: null, productName: null, workType, machineLines: [] });
   data.logical_duplicate_key = logicalDuplicateKey;
   const connection = await acquireConnection();
   try {
     await beginReadCommittedTransaction(connection);
+    // This service can be called independently of submission routing. Verify
+    // the fixed CVK process ID against the database before relabeling a row.
+    const cvkProcessRows = await query(connection, 'SELECT process_code FROM processes WHERE id=? LIMIT 1', [PROCESS_ID]);
+    if (String(cvkProcessRows?.[0]?.process_code || '').trim().toUpperCase() !== PROCESS_CODE) {
+      const error = new Error('Mã công đoạn CVK không khớp dữ liệu gốc');
+      error.status = 422; error.code = 'CVK_PROCESS_IDENTITY_CONFLICT'; error.isPublic = true;
+      throw error;
+    }
+    // Reject an independently invoked CVK producer when the incoming ID
+    // actually belongs to XLBV (or any other known process). Only the
+    // documented missing legacy alias 60006 is accepted.
+    if (Number.isInteger(requestedProcessId) && requestedProcessId > 0 && requestedProcessId !== PROCESS_ID) {
+      const requestedRows = await query(connection, 'SELECT process_code FROM processes WHERE id=? LIMIT 1', [requestedProcessId]);
+      const requestedCode = String(requestedRows?.[0]?.process_code || '').trim().toUpperCase();
+      if (requestedCode !== PROCESS_CODE && !(requestedProcessId === 60006 && !requestedRows?.length)) {
+        const error = new Error('Yêu cầu CVK mang mã công đoạn khác');
+        error.status = 422; error.code = 'CVK_REQUEST_PROCESS_CONFLICT'; error.isPublic = true;
+        throw error;
+      }
+    }
     const clientRequestId = String(data.client_request_id || "").trim();
     if (!clientRequestId) { const error = new Error("Thiếu mã yêu cầu gửi báo cáo"); error.status = 400; error.code = "CLIENT_REQUEST_ID_REQUIRED"; error.isPublic = true; throw error; }
 
@@ -83,7 +116,12 @@ async function createCompleteReport(payload = {}, { acquireConnection = getConne
     // read-before-insert checks and create duplicate rows.
     await createModel.lockClientRequestId(workerId, clientRequestId, connection);
     const previousRequest = await createModel.findByClientRequest(workerId, clientRequestId, connection);
-    if (previousRequest) { await commit(connection); return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: previousRequest }; }
+    if (previousRequest) {
+      const {KEY,assertFingerprint}=require('./submissionRequestFingerprint');
+      assertFingerprint([previousRequest],data.extra_data?.[KEY]);
+      const {request_fingerprint,...publicRow}=previousRequest;
+      await commit(connection); return { id: Number(previousRequest.id), duplicate: true, duplicate_reason: "request_id", existing_report: publicRow };
+    }
 
     // A different request ID can still represent the same logical CVK task.
     // Serialize that identity separately before checking pending/approved rows.

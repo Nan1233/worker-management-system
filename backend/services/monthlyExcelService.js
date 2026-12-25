@@ -1,5 +1,5 @@
 const db = require("../config/db");
-const { calculateReportPerformance } = require("./machinePerformanceService");
+const { calculateReportPerformance, calculateGcPhysicalEventOutput } = require("./machinePerformanceService");
 const { buildCommonProcessMonthlyWorkbook } = require("./commonProcessMonthlyExcelService");
 const { getMonthlyTarget } = require("./consolidatedExcelExportService");
 
@@ -28,8 +28,8 @@ const monthRange = (yearMonth) => {
 const { buildGiaCongMachineAccounting: buildSharedGiaCongMachineAccounting } = require("./giaCongMachineAccounting");
 
 // Keep monthly export on the same canonical accounting logic as company-data export.
-const buildGiaCongMachineAccounting = (report, machineLines, eventMap) => {
-    const accounting = buildSharedGiaCongMachineAccounting({ ...report, machineLines }, eventMap);
+const buildGiaCongMachineAccounting = (report, eventMap, context) => {
+    const accounting = buildSharedGiaCongMachineAccounting(report, eventMap, context);
     return {
         ...accounting,
         deductions: accounting.deductions.map((item) => ({
@@ -37,6 +37,19 @@ const buildGiaCongMachineAccounting = (report, machineLines, eventMap) => {
             deduction_type_code: item.deduction_code || item.deduction_type_code || ''
         }))
     };
+};
+
+// Read official physical details once per batch, without participant joins or coercion.
+const loadPhysicalEventDefects = async (eventIds, read = query) => {
+    const ids = [...new Set(eventIds)];
+    if (!ids.length) return [];
+    const rows = await read(
+        `SELECT machine_event_id, defect_type_id, responsible_worker_id, quantity
+           FROM machine_production_event_defects
+          WHERE machine_event_id IN (${ids.map(() => '?').join(',')})
+          ORDER BY machine_event_id, id`, ids);
+    if (!Array.isArray(rows)) throw new TypeError('Physical event defect reader returned invalid rows');
+    return rows;
 };
 
 const mapDetails = (rows, reportIds, valueMapper) => {
@@ -55,6 +68,7 @@ const loadMonthReports = async (yearMonth) => {
     const reports = await query(
         `SELECT
             pr.*,
+            wg.worker_total_hours AS worker_group_total_hours, wg.worker_deduction_hours AS worker_group_deduction_hours,
             w.worker_code,
             pr.training_percent_snapshot AS training_percent,
             w.position,
@@ -66,6 +80,7 @@ const loadMonthReports = async (yearMonth) => {
          INNER JOIN workers AS w ON w.id = pr.worker_id
          INNER JOIN users AS u ON u.id = w.user_id
          LEFT JOIN processes AS p ON p.id = pr.process_id
+         LEFT JOIN gc_worker_report_groups wg ON UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE' AND wg.worker_id=pr.worker_id AND wg.process_id=pr.process_id AND wg.work_date=pr.work_date AND wg.shift=pr.shift AND wg.gc_group_request_id=BINARY JSON_UNQUOTE(JSON_EXTRACT(pr.extra_data,'$.gc_group_request_id'))
          WHERE LOWER(TRIM(COALESCE(pr.status, ''))) = 'approved'
            AND NOT EXISTS (SELECT 1 FROM production_reports split_child WHERE JSON_UNQUOTE(JSON_EXTRACT(split_child.extra_data, '$.split_from_report_id')) = CAST(pr.id AS CHAR))
            AND pr.work_date >= ?
@@ -103,6 +118,7 @@ const loadMonthReports = async (yearMonth) => {
 
     reports.deductionTypes = deductionTypes;
     reports.defectTypes = defectTypes;
+    reports.physicalEventDefects = [];
     if (!reportIds.length) return reports;
 
     const placeholders = reportIds.map(() => "?").join(",");
@@ -150,11 +166,17 @@ const loadMonthReports = async (yearMonth) => {
     if (machineEventIds.length) {
         const eventPlaceholders = machineEventIds.map(() => '?').join(',');
         machineEventRows = await query(
-            `SELECT id,machine_time_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
+            `SELECT id,status,physical_ok_quantity,physical_ng_quantity,physical_total_output,machine_time_hours,physical_deduction_hours FROM machine_production_events WHERE status='approved' AND id IN (${eventPlaceholders})`,
             machineEventIds
         );
     }
+    const machineAccountingContext = { seenEvents: new Set(), seenDeductionKeys: new Set() };
+    const physicalOutputContext = { seenEvents: new Set() };
     const machineEventMap = new Map(machineEventRows.map((row) => [Number(row.id), row]));
+    const gcReportIds = new Set(reports.filter(report => String(report.process_code || '').trim().toUpperCase() === 'GC').map(report => Number(report.id)));
+    const gcEventIds = machineLineRows.filter(line => gcReportIds.has(Number(line.report_id)))
+        .map(line => Number(line.machine_event_id)).filter(id => machineEventMap.has(id));
+    reports.physicalEventDefects = await loadPhysicalEventDefects(gcEventIds);
     reports.forEach((report) => {
         const id = Number(report.id);
         report.deductions = deductions.get(id) || [];
@@ -164,15 +186,20 @@ const loadMonthReports = async (yearMonth) => {
             return {
                 ...line,
                 excel_machine_time_hours: Number(line.machine_event_id)
-                    ? (event ? Math.max(0, Number(event.machine_time_hours) || 0) : 0)
-                    : Math.max(0, Number(line.machine_time_hours) || 0)
+                    ? (event?.machine_time_hours == null || String(event.machine_time_hours).trim()==='' || !Number.isFinite(Number(event.machine_time_hours)) || Number(event.machine_time_hours)<0 ? null : Number(event.machine_time_hours))
+                    : (line.machine_time_hours == null || String(line.machine_time_hours).trim()==='' || !Number.isFinite(Number(line.machine_time_hours)) || Number(line.machine_time_hours)<0
+                        ? null : Number(line.machine_time_hours))
             };
         });
         report.machineLines = lines;
-        Object.assign(report, calculateReportPerformance({ report, machineLines: lines }));
+        Object.assign(report, calculateReportPerformance({ report, machineLines: lines, physicalEvents: machineEventMap }));
         if (String(report.process_code || '').toUpperCase() === 'GC' && String(report.operation_mode || '').toUpperCase() === 'MACHINE') {
-            report.machineAccounting = buildGiaCongMachineAccounting(report, lines, machineEventMap);
-            report.deductions = report.machineAccounting.deductions;
+            report.eventLines = [...new Set(lines.map(line => Number(line.machine_event_id)).filter(Boolean))]
+                .map(eventId => machineEventMap.get(eventId)).filter(Boolean);
+            report.machineAccounting = buildGiaCongMachineAccounting(report, machineEventMap, machineAccountingContext);
+            // Event-unique physical quantities; do not overwrite worker-credit output.
+            report.gcPhysicalEventOutput = calculateGcPhysicalEventOutput(lines, machineEventMap, physicalOutputContext);
+            report.machineDeductions = report.machineAccounting.deductions;
         }
     });
 
@@ -219,7 +246,8 @@ const buildMonthlyWorkbookInternal = async (yearMonth) => {
     const reports = await loadMonthReports(yearMonth);
     const result = await buildCommonProcessMonthlyWorkbook(reports, yearMonth, {
         deductionTypes: reports.deductionTypes || [],
-        defectTypes: reports.defectTypes || []
+        defectTypes: reports.defectTypes || [],
+        physicalEventDefects: reports.physicalEventDefects
     });
 
     if (process.env.KTC_DEBUG_EXPORTS === "true") console.log("[KTC] Monthly Excel updated", { archivePath: result.archivePath, layout: result.layout });
@@ -255,5 +283,6 @@ module.exports = {
     buildMonthlyWorkbook,
     scheduleMonthlyRebuild,
     getMonthlyFile,
-    loadMonthReports
+    loadMonthReports,
+    __test: { loadPhysicalEventDefects }
 };

@@ -9,7 +9,7 @@
  *   - one physical machine event is counted once per report
  *   - machine-line fallback is used when no event is linked
  *   - legacy report-level deductions are only reused for a single machine line
- *   - netHours = max(0, grossHours - deductionHours)
+ *   - invalid/missing physical hours and deductions stay unknown (NULL)
  *
  * Required environment:
  *   KTC_CLOUDFLARE_API_URL
@@ -57,7 +57,7 @@ function parseArray(value) {
  * Keep the legacy fallback rules explicit here so the smoke test does not
  * report false mismatches for old, single-line approved reports.
  */
-function expectedAccounting(report) {
+function expectedAccounting(report, context = {}) {
   const lines = Array.isArray(report?.machineLines) ? report.machineLines : [];
   const eventLines = Array.isArray(report?.eventLines) ? report.eventLines : [];
   const eventsById = new Map(
@@ -88,12 +88,13 @@ function expectedAccounting(report) {
     && String(report.machineDeductionTime).trim() !== ''
     && !hasLineBreakdown;
 
-  const seenEvents = new Set();
-  const seenDeductionKeys = new Set();
+  const seenEvents = context.seenEvents instanceof Set ? context.seenEvents : new Set();
+  const seenDeductionKeys = context.seenDeductionKeys instanceof Set ? context.seenDeductionKeys : new Set();
   let grossHours = 0;
   let deductionHours = 0;
   let hasPhysicalEvent = false;
   let hasMissingLinkedEvent = false;
+  let invalidPhysicalPair = false;
 
   for (const [index, line] of lines.entries()) {
     const eventId = Number(line?.machine_event_id) || 0;
@@ -103,14 +104,17 @@ function expectedAccounting(report) {
       hasPhysicalEvent = true;
       if (!seenEvents.has(eventId)) {
         seenEvents.add(eventId);
-        grossHours += positive(event.machine_time_hours);
+        const hours=event.machine_time_hours;
+        grossHours = grossHours===null || hours==null || String(hours).trim()==='' || !Number.isFinite(Number(hours)) || Number(hours)<0
+          ? null : grossHours+Number(hours);
       }
     } else if (eventId > 0) {
       // A broken event link is not evidence of physical time. Never replace it
       // with the worker participation time stored on the machine line.
       hasMissingLinkedEvent = true;
+      grossHours=null;
     } else {
-      grossHours += positive(line?.excel_machine_time_hours ?? line?.machine_time_hours);
+      if(grossHours!==null)grossHours+=positive(line?.excel_machine_time_hours ?? line?.machine_time_hours);
     }
 
     const deductionKey = eventId
@@ -118,32 +122,32 @@ function expectedAccounting(report) {
       : `LINE:${Number(line?.id) || index}`;
     if (seenDeductionKeys.has(deductionKey)) continue;
 
+    const eventDeduction = eventId
+      ? (event?.physical_deduction_hours == null || !Number.isFinite(Number(event.physical_deduction_hours)) || Number(event.physical_deduction_hours)<0
+        ? null : Number(event.physical_deduction_hours))
+      : undefined;
     const storedLineDeductions = parseArray(line?.deductions_json);
     const lineDeductions = hasPositiveDeduction(storedLineDeductions)
-      ? storedLineDeductions
-      : safeReportFallback;
-    const detailHours = lineDeductions
-      .reduce((sum, item) => sum + positive(item?.hours), 0);
-    const lineDeductionHours = Math.max(
-      0,
-      positive(line?.deduction_time_hours),
-      positive(line?.adjustment_minutes) / 60,
-      detailHours,
-      hasLegacySingleLineDeduction ? positive(report.machineDeductionTime) : 0
-    );
-    if (lineDeductionHours > 0) {
-      seenDeductionKeys.add(deductionKey);
-      deductionHours += lineDeductionHours;
-    }
+      ? storedLineDeductions : safeReportFallback;
+    const detailHours = lineDeductions.reduce((sum,item)=>sum+positive(item?.hours),0);
+    const lineDeductionHours = eventId
+      ? eventDeduction
+      : Math.max(0,positive(line?.deduction_time_hours),positive(line?.adjustment_minutes)/60,
+          detailHours,hasLegacySingleLineDeduction?positive(report.machineDeductionTime):0);
+    const duration=eventId?event?.machine_time_hours:(line?.excel_machine_time_hours??line?.machine_time_hours);
+    if(lineDeductionHours!==null&&lineDeductionHours>0&&duration!=null&&Number.isFinite(Number(duration))&&Number(duration)>=0&&lineDeductionHours>Number(duration))invalidPhysicalPair=true;
+    if (!eventId && lineDeductionHours <= 0) continue;
+    seenDeductionKeys.add(deductionKey);
+    deductionHours=deductionHours===null || lineDeductionHours===null ? null : deductionHours+lineDeductionHours;
   }
 
   return {
     source: hasPhysicalEvent
       ? (hasMissingLinkedEvent ? 'MACHINE_EVENT_PARTIAL' : 'MACHINE_EVENT')
       : (hasMissingLinkedEvent ? 'MACHINE_EVENT_MISSING' : (lines.length ? 'MACHINE_LINE' : 'MACHINE_DATA_MISSING')),
-    grossHours: Number(grossHours.toFixed(6)),
-    deductionHours: Number(deductionHours.toFixed(6)),
-    netHours: Number(Math.max(0, grossHours - deductionHours).toFixed(6))
+    grossHours: grossHours===null?null:Number(grossHours.toFixed(6)),
+    deductionHours: deductionHours===null?null:Number(deductionHours.toFixed(6)),
+    netHours: invalidPhysicalPair||grossHours===null||deductionHours===null||deductionHours>grossHours?null:Number((grossHours-deductionHours).toFixed(6))
   };
 }
 
@@ -192,6 +196,7 @@ async function main() {
   let machineLineFallbackReports = 0;
   let duplicateEventLinks = 0;
 
+  const eventContext={seenEvents:new Set(),seenDeductionKeys:new Set()};
   for (const report of reports) {
     if (String(report?.operation_mode || '').toUpperCase() !== 'MACHINE') continue;
 
@@ -205,11 +210,12 @@ async function main() {
       continue;
     }
 
-    const expected = expectedAccounting(report);
-    const ok =
-      Number(actual.grossHours) === expected.grossHours &&
-      Number(actual.deductionHours) === expected.deductionHours &&
-      Number(actual.netHours) === expected.netHours;
+    const expected = expectedAccounting(report,eventContext);
+    const equivalent=(actualValue,expectedValue)=>actualValue==null||expectedValue==null
+      ? actualValue==null&&expectedValue==null : Math.abs(Number(actualValue)-expectedValue)<1e-6;
+    const ok=equivalent(actual.grossHours,expected.grossHours)
+      && equivalent(actual.deductionHours,expected.deductionHours)
+      && equivalent(actual.netHours,expected.netHours);
 
     const eventIds = (Array.isArray(report.machineLines) ? report.machineLines : [])
       .map((line) => Number(line?.machine_event_id))
@@ -228,11 +234,11 @@ async function main() {
       machine: report.machine_no,
       source: actual.source,
       expectedGross: expected.grossHours,
-      actualGross: Number(actual.grossHours),
+      actualGross: actual.grossHours,
       expectedDeduction: expected.deductionHours,
-      actualDeduction: Number(actual.deductionHours),
+      actualDeduction: actual.deductionHours,
       expectedNet: expected.netHours,
-      actualNet: Number(actual.netHours),
+      actualNet: actual.netHours,
       result: ok ? 'PASS' : 'FAIL'
     });
 

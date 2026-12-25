@@ -1,6 +1,7 @@
 'use strict';
 
 const { normalizeLabel } = require('./excelTemplateContractService');
+const { mergeDefects } = require('../../shared/reportDetailNormalizer.cjs');
 
 const TEMPLATE_SHEETS = ['CÁN', 'EP', 'XLBV', 'Cắt lồng', 'TT Mài', 'TT Đo', 'TT Kiểm 1', 'TT Kiểm 2'];
 const PROCESS_ALIASES = [
@@ -8,6 +9,7 @@ const PROCESS_ALIASES = [
   ['mai', 'TT Mài'], ['do', 'TT Đo'], ['kiem 1', 'TT Kiểm 1'], ['kiem 2', 'TT Kiểm 2']
 ];
 
+const PROCESS_CODE_SHEETS = Object.freeze({GC:'Cắt lồng',MAI:'TT Mài',DO:'TT Đo',K1:'TT Kiểm 1',K2:'TT Kiểm 2',CAN:'CÁN',EP:'EP',XLBV:'XLBV',SX3:'SẢN XUẤT 3'});
 function sheetForProcess(name) {
   const normalizedName = normalizeLabel(name);
   const match = PROCESS_ALIASES.find(([alias]) => normalizedName.includes(normalizeLabel(alias)));
@@ -23,7 +25,9 @@ function groupReportsByProcessSheet(reports) {
   const grouped = new Map();
 
   for (const report of reports) {
-    const sheetName = sheetForProcess(report.process_name)
+    const code = String(report.process_code || '').trim().toUpperCase();
+    const sheetName = (Object.prototype.hasOwnProperty.call(PROCESS_CODE_SHEETS, code) ? PROCESS_CODE_SHEETS[code] : null)
+      || sheetForProcess(report.process_name)
       || safeSheetName(report.process_name || 'BC công đoạn');
 
     if (!grouped.has(sheetName)) grouped.set(sheetName, []);
@@ -54,7 +58,14 @@ function getProcessDetailTypes(items) {
       ? report.excelExportTimes.deductions
       : (report.deductions || [])
   );
-  const defects = items.flatMap((report) => report.defects || []);
+  // CAN rows already use merged defect sources; headers must use the same
+  // catalogue to avoid dropping reconciled NG detail values from the workbook.
+  const defects = items.flatMap((report) => {
+    const code = String(report.process_code || '').trim().toUpperCase();
+    return code === 'CAN' || [8, 60002].includes(Number(report.process_id))
+      ? mergeDefects(report, report.defects, report.machineLines || report.machine_lines)
+      : (report.defects || []);
+  });
 
   return {
     processDeductions: uniqueSortedDetailTypes(deductions, 'deduction_type_id'),

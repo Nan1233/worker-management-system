@@ -1,6 +1,10 @@
+const { strictProcessQuantity } = require("../../shared/productionMetricPrimitives.cjs");
 const { query } = require("../models/productionTempModelShared");
 
 const resolveMasterDetails = async (processId, defects, deductions, executor) => {
+    if (Number(processId) === 8 && (Array.isArray(defects) ? defects : []).some(item => strictProcessQuantity(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0, "CAN") === null)) {
+        throw Object.assign(new Error("Chi tiết NG Cán không hợp lệ"), {status:422,code:"NG_DETAIL_QUANTITY_INVALID",isPublic:true});
+    }
     // Resolve worker-defined "other" names to real process-scoped type rows.
     await require("./customReportCategoryService").ensureCustomReportCategories({
         processId, defects, deductions,
@@ -10,7 +14,7 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
         id: Number(item?.defect_type_id || item?.id || 0) || null,
         code: String(item?.defect_code || item?.defect_type_code || item?.code || "").trim(),
         name: String(item?.defect_name || item?.name || item?.label || "").trim(),
-        quantity: Math.trunc(Number(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0) || 0)
+        quantity: Number(processId) === 8 ? strictProcessQuantity(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0, "CAN") : Math.trunc(Number(item?.quantity ?? item?.qty ?? item?.ng_quantity ?? 0) || 0)
     })).filter((x) => x.quantity > 0);
 
     const deductionItems = (Array.isArray(deductions) ? deductions : []).map((item) => ({
@@ -65,7 +69,7 @@ const resolveMasterDetails = async (processId, defects, deductions, executor) =>
     for (const item of resolvedDefects) {
         const id = item.defect_type_id;
         const existing = defectTotals.get(id);
-        if (existing) existing.quantity += item.quantity;
+        if (existing) existing.quantity = Number(processId) === 8 ? (Math.round(existing.quantity * 100) + Math.round(item.quantity * 100)) / 100 : existing.quantity + item.quantity;
         else defectTotals.set(id, { ...item });
     }
     const deductionTotals = new Map();

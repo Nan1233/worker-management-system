@@ -84,9 +84,9 @@ exports.getIosInstallPage = (req, res) => {
 <body>
   <main>
     <h1>KTC Production Control</h1>
-    <p>Cài biểu tượng KTC lên màn hình chính iPhone bằng hồ sơ cấu hình của công ty.</p>
+    ${isCloudflareWorker ? `<p>Hồ sơ cài đặt iPhone chưa được hỗ trợ trực tiếp trên môi trường Cloudflare.</p>` : `    <p>Cài biểu tượng KTC lên màn hình chính iPhone bằng hồ sơ cấu hình của công ty.</p>
     <a href="${profileUrl}">Tải hồ sơ cài đặt KTC</a>
-    <small>Sau khi iPhone nhận hồ sơ, mở Cài đặt → Hồ sơ đã tải về → Cài đặt. Apple luôn yêu cầu người dùng xác nhận bước cài đặt.</small>
+    <small>Sau khi iPhone nhận hồ sơ, mở Cài đặt → Hồ sơ đã tải về → Cài đặt. Apple luôn yêu cầu người dùng xác nhận bước cài đặt.</small>`}
   </main>
 </body>
 </html>`);

@@ -2,12 +2,7 @@ const GC_AUTOMATIC_MACHINE_NUMBERS = Object.freeze([
   1, 2, 10, 11, 4, 3, 9, 8, 25, 26, 14, 17, 23, 24, 16
 ]);
 
-// These GC machines use a physical production-event snapshot. This is not permission
-// for multiple workers to share the machine in the same date/shift.
-const GC_EVENT_MANAGED_MACHINE_NUMBERS = Object.freeze([5, 6, 7, 11]);
-const GC_SHARED_MACHINE_NUMBERS = GC_EVENT_MANAGED_MACHINE_NUMBERS;
-
-// New GC rule: one worker per physical machine in a work date/shift.
+// GC sharing is configured per machine by max_workers_per_machine (1 or 2).
 const DEFAULT_GC_WORKERS_PER_MACHINE = 1;
 const { MAX_MACHINES_PER_WORKER, MAX_MAI_MACHINES_PER_WORKER, getMaxMachinesPerWorker } = require("../domain/processMachinePolicy");
 const MULTI_MACHINE_PROCESS_CODES = new Set(["GC", "MAI", "DO", "CAN", "EP"]);
@@ -40,12 +35,13 @@ const getGcMachineRule = (machineCode, dbRow = null) => {
     ? Number(dbRow.is_automatic) === 1
     : GC_AUTOMATIC_MACHINE_NUMBERS.includes(machineNumber);
 
-  // Override stale legacy DB values (historically 2 or 4).
-  const maxWorkers = DEFAULT_GC_WORKERS_PER_MACHINE;
+  const configuredWorkers = Number(dbRow?.max_workers_per_machine);
+  const maxWorkers = Number.isInteger(configuredWorkers) && configuredWorkers >= 1 && configuredWorkers <= 2
+    ? configuredWorkers : DEFAULT_GC_WORKERS_PER_MACHINE;
 
   const outputBasis = String(
     dbRow?.output_basis ||
-    ((automatic || GC_SHARED_MACHINE_NUMBERS.includes(machineNumber))
+    (automatic
       ? "MACHINE"
       : "PRODUCT")
   ).toUpperCase();
@@ -64,10 +60,8 @@ const getProcessMachineRule = (processCode, machineCode, dbRow = null) => {
   if (MULTI_MACHINE_PROCESS_CODES.has(code)) {
     return {
       maxMachinesPerWorker: getMaxMachinesPerWorker(code),
-      // Gia công: one worker per machine in the same date/shift, regardless
-      // of legacy max_workers_per_machine metadata in the database.
       maxWorkersPerMachine: code === "GC"
-        ? DEFAULT_GC_WORKERS_PER_MACHINE
+        ? getGcMachineRule(machineCode, dbRow).maxWorkers
         : (dbRow?.max_workers_per_machine != null
           ? Math.max(1, Number(dbRow.max_workers_per_machine) || 1)
           : DEFAULT_SHARED_WORKERS_PER_MACHINE),
@@ -88,9 +82,7 @@ const getProcessMachineRule = (processCode, machineCode, dbRow = null) => {
 
 const validateFactoryMachineRules = async ({
   processCode,
-  processId,
-  machineLines,
-  machineRows = null
+  machineLines
 }) => {
   const code = String(processCode || "").trim().toUpperCase();
   const lines = Array.isArray(machineLines)
@@ -99,7 +91,7 @@ const validateFactoryMachineRules = async ({
 
   if (!lines.length) return { valid: true, errors: {}, rules: [] };
 
-  const uniqueCodes = new Set(lines.map(line => String(line.machine_code).trim().toUpperCase()));
+  const uniqueCodes = new Set(lines.map(line => normalizeMachineCode(line.machine_code)));
   if (MULTI_MACHINE_PROCESS_CODES.has(code) && uniqueCodes.size > getMaxMachinesPerWorker(code)) {
     return { valid: false, errors: { machine_lines: `Một công nhân chỉ được chạy tối đa ${getMaxMachinesPerWorker(code)} máy trong công đoạn ${code}.` } };
   }
@@ -128,14 +120,65 @@ const queryRows = async (executor, sql, params = []) => {
 
 const normalizeMachineCode = (value) => String(value || "").trim().toUpperCase();
 
+// GC admission uses gross participation durations per worker/machine/shift.
+// It cannot establish actual overlap. Physical shared-machine hours remain
+// event-owned; this policy never sums participant hours as physical hours.
+const gcDuration = value => {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value.trim()))) return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 12 ? n : null;
+};
+const gcMachineIdentity = line => Number(line.machine_id) > 0 ? 'id:' + Number(line.machine_id) : 'code:' + normalizeMachineCode(line.machine_code);
+function validateGcDurationCapacity({ lines, rows, workerId, configByCode, maxMachines }) {
+  const fail = message => ({ valid: false, errors: { machine_lines: message } });
+  const ownMachines = new Set();
+  const seen = new Set();
+  const all = [];
+  for (const row of rows) {
+    const key = row.source && row.line_id != null ? row.source + ':' + row.line_id : null;
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    all.push(row);
+  }
+  all.push(...lines.map(line => ({ ...line, worker_id: workerId })));
+  // Resolve historical code-only identities to the current physical ID where known.
+  const idsByCode = new Map();
+  for (const row of all) if (Number(row.machine_id) > 0) idsByCode.set(normalizeMachineCode(row.machine_code), Number(row.machine_id));
+  const identity = row => gcMachineIdentity({ ...row, machine_id: Number(row.machine_id) || idsByCode.get(normalizeMachineCode(row.machine_code)) });
+  const incomingMachines = new Set(lines.map(identity));
+  const buckets = new Map();
+  for (const row of all) {
+    const key = identity(row), worker = Number(row.worker_id);
+    if (worker === Number(workerId)) ownMachines.add(key);
+    if (!incomingMachines.has(key)) continue;
+    const gross = gcDuration(row.machine_time_hours);
+    const deduction = row.deduction_time_hours == null ? null : gcDuration(row.deduction_time_hours);
+    if (!Number.isSafeInteger(worker) || worker <= 0 || gross === null || (row.deduction_time_hours != null && (deduction === null || deduction > gross + 1e-9))) return fail('GC: thiếu hoặc sai dữ liệu thời lượng máy.');
+    if (!buckets.has(key)) buckets.set(key, new Map());
+    const workers = buckets.get(key);
+    workers.set(worker, (workers.get(worker) || 0) + gross);
+  }
+  if (ownMachines.size > maxMachines) return fail('Một công nhân chỉ được chạy tối đa ' + maxMachines + ' máy GC trong ngày/ca.');
+  for (const line of lines) {
+    const workers = buckets.get(identity(line));
+    const configured = configByCode.get(normalizeMachineCode(line.machine_code));
+    if (![1, 2].includes(configured)) return fail('GC: cấu hình số công nhân trên máy không hợp lệ.');
+    const totals = [...workers.values()];
+    if (totals.some(n => n > 12 + 1e-9) || totals.reduce((a, b) => a + b, 0) > configured * 12 + 1e-9)
+      return fail('GC: vượt tổng thời lượng tham gia cho phép trên máy ' + normalizeMachineCode(line.machine_code) + '.');
+  }
+  return { valid: true, errors: {} };
+}
+
 const validateMachineWorkerCapacityLocked = async ({
   executor, processCode, processId, machineLines, workerId, workDate, shift,
-  excludeTempReportId = null
+  excludeTempReportId = null, excludeApprovedReportId = null
 }) => {
   const code = String(processCode || "").trim().toUpperCase();
   const lines = Array.isArray(machineLines)
     ? machineLines.filter((line) => String(line?.machine_code || "").trim())
     : [];
+  if (code === 'GC' && lines.length && (!executor || !workerId || !workDate || !shift)) return { valid: false, errors: { machine_lines: 'GC: thiếu phạm vi kiểm tra thời lượng.' } };
   if (!executor || !lines.length || !workerId || !workDate || !shift) {
     return { valid: true, errors: {} };
   }
@@ -157,48 +200,41 @@ const validateMachineWorkerCapacityLocked = async ({
       : "";
     const machineCodeClause = `UPPER(TRIM(occupied.machine_code)) IN (${uniqueCodes.map(() => "?").join(",")})`;
     const identityClause = `(${machineIdClause}${machineCodeClause})`;
+    const machineConfigIdentity = `(${machineIds.length ? `id IN (${machineIds.map(() => "?").join(",")}) OR ` : ""}UPPER(TRIM(machine_code)) IN (${uniqueCodes.map(() => "?").join(",")}))`;
     const excludeId = Number(excludeTempReportId) > 0 ? Number(excludeTempReportId) : null;
-    const tempExcludeSql = excludeId ? "AND r.id<>?" : "";
-    const params = [
-      Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
-      ...(excludeId ? [excludeId] : []),
-      Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
-      Number(workerId), ...machineIds, ...uniqueCodes
-    ];
-    const rows = await queryRows(executor, `SELECT occupied.worker_id, occupied.machine_code
-      FROM (
-        SELECT r.worker_id, ml.machine_id, ml.machine_code
-          FROM production_temp_machine_lines ml
-          JOIN production_reports_temp r ON r.id=ml.temp_report_id
-         WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
-           AND r.status NOT IN ('deleted','rejected') ${tempExcludeSql}
-        UNION ALL
-        SELECT r.worker_id, ml.machine_id, ml.machine_code
-          FROM production_report_machine_lines ml
-          JOIN production_reports r ON r.id=ml.report_id
-         WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
-           AND r.status<>'deleted'
-      ) occupied
-      WHERE occupied.worker_id<>?
-        AND ${identityClause}
-      LIMIT 1`, params);
-    if (rows.length) {
-      const machine = rows[0].machine_code || uniqueCodes[0];
-      return {
-        valid: false,
-        errors: {
-          machine_lines: `Máy ${machine} đã được công nhân khác đăng ký trong cùng ngày/ca. Mỗi máy chỉ được một công nhân sử dụng trong cùng ca.`
-        }
-      };
-    }
+    const excludeApprovedId = Number(excludeApprovedReportId) > 0 ? Number(excludeApprovedReportId) : null;
+    const machineConfigRows = await queryRows(executor, `SELECT machine_code, COALESCE(max_workers_per_machine,1) max_workers_per_machine
+      FROM machines WHERE process_id=? AND status='active' AND ${machineConfigIdentity} ORDER BY id FOR UPDATE`,
+      [Number(processId), ...machineIds, ...uniqueCodes]);
+    const configByCode = new Map(machineConfigRows.map(row => [normalizeMachineCode(row.machine_code), Number(row.max_workers_per_machine)]));
+    // Use current reads of occupancy after acquiring machine master and
+    // shift locks. A transaction may already have established a snapshot
+    // while loading the report being edited or restored.
+    const readOccupancy = async (temp) => {
+      const reportTable = temp ? 'production_reports_temp' : 'production_reports';
+      const lineTable = temp ? 'production_temp_machine_lines' : 'production_report_machine_lines';
+      const foreignKey = temp ? 'temp_report_id' : 'report_id';
+      const excluded = temp ? excludeId : excludeApprovedId;
+      const status = temp ? "r.status NOT IN ('deleted','rejected','approved')" : "r.status='approved'";
+      return queryRows(executor, `SELECT '${temp ? 'temp' : 'approved'}' source, occupied.id line_id, r.worker_id, occupied.machine_id, occupied.machine_code,
+        occupied.machine_time_hours, occupied.deduction_time_hours
+        FROM ${lineTable} occupied JOIN ${reportTable} r ON r.id=occupied.${foreignKey}
+        WHERE r.process_id=? AND r.work_date=? AND UPPER(TRIM(r.shift))=?
+          AND ${status} ${excluded ? 'AND r.id<>?' : ''} AND (r.worker_id=? OR ${identityClause})
+        FOR UPDATE`,
+        [Number(processId), String(workDate).slice(0, 10), String(shift).trim().toUpperCase(),
+          ...(excluded ? [excluded] : []), Number(workerId), ...machineIds, ...uniqueCodes]);
+    };
+    const rows = [...await readOccupancy(true), ...await readOccupancy(false)];
+    return validateGcDurationCapacity({ lines, rows, workerId, configByCode, maxMachines });
   }
   return { valid: true, errors: {} };
 };
 
 module.exports = {
   GC_AUTOMATIC_MACHINE_NUMBERS,
-  GC_SHARED_MACHINE_NUMBERS,
-  GC_EVENT_MANAGED_MACHINE_NUMBERS,
+  GC_SHARED_MACHINE_NUMBERS: Object.freeze([]),
+  GC_EVENT_MANAGED_MACHINE_NUMBERS: Object.freeze([]),
   MULTI_MACHINE_PROCESS_CODES,
   MAX_MACHINES_PER_WORKER,
   MAX_MAI_MACHINES_PER_WORKER,

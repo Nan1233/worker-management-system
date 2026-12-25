@@ -11,11 +11,15 @@ const shouldSplitMachineReports = (data, machineLines) =>
     Array.isArray(machineLines) && machineLines.length > 1 && (isGiaCongProcess(data) || isMaiProcess(data));
 
 const sumLineNumber = (lines, field) => lines.reduce((sum, line) => sum + (Number(line?.[field]) || 0), 0);
+const { quantityUnits } = require("../../shared/productionMetricPrimitives.cjs");
+const sumLineQuantity = (lines, field, data) => processCodeOf(data) === "CAN"
+    ? lines.reduce((sum, line) => sum + quantityUnits(line?.[field] ?? 0, "CAN"), 0) / 100
+    : sumLineNumber(lines, field);
 
 // Mài: duplicate entries for the exact same physical machine + product are
 // one production report. Keep the source lines so splitMachineLinePayload can
 // preserve and batch all their NG/deduction details without losing quantities.
-const groupMaiMachineProductLines = (machineLines) => {
+const groupMaiMachineProductLines = (machineLines, data = {}) => {
     const groups = new Map();
     const additiveFields = [
         "machine_time_hours", "actual_time_hours", "deduction_time_hours",
@@ -41,7 +45,9 @@ const groupMaiMachineProductLines = (machineLines) => {
         }
         existing._source_machine_lines.push(line);
         for (const field of additiveFields) {
-            existing[field] = (Number(existing[field]) || 0) + (Number(line?.[field]) || 0);
+            existing[field] = processCodeOf(data) === "CAN" && ["ok_quantity", "ng_quantity", "counted_output"].includes(field)
+                ? sumLineQuantity([existing, line], field, data)
+                : (Number(existing[field]) || 0) + (Number(line?.[field]) || 0);
         }
         existing.defects = [
             ...(Array.isArray(existing.defects) ? existing.defects : []),
@@ -88,9 +94,9 @@ const splitMachineLinePayload = (data, lineOrLines, requestId, index, totalCount
         standard_output: sumLineNumber(lines, "standard_output"),
         standard_version_id: lines.every((item) => String(item?.standard_version_id || "") === String(line?.standard_version_id || "")) ? (line.standard_version_id || null) : null,
         machine_standard_id: lines.every((item) => String(item?.machine_standard_id || "") === String(line?.machine_standard_id || "")) ? (line.machine_standard_id || null) : null,
-        actual_output: sumLineNumber(lines, "counted_output"),
-        tt_ok: sumLineNumber(lines, "ok_quantity"),
-        tt_ng: sumLineNumber(lines, "ng_quantity"),
+        actual_output: sumLineQuantity(lines, "counted_output", data),
+        tt_ok: sumLineQuantity(lines, "ok_quantity", data),
+        tt_ng: sumLineQuantity(lines, "ng_quantity", data),
         defects,
         deductions,
         client_request_id: childRequestId(requestId, lines, index),

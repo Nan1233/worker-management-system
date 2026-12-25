@@ -159,3 +159,44 @@ test('Mài và Đo phải dùng hai template khác nhau', () => {
   const doTemplate = fs.readFileSync(path.join(templateRoot, 'TT_DO_TEMPLATE.xlsx'));
   assert.notDeepEqual(mai, doTemplate, 'Template Mài và Đo không được dùng chung một workbook');
 });
+
+for (const code of ['MAI','DO']) {
+  test(code + ': TT metrics use approved training and worker target', () => {
+    const report = { actual_time: 8, total_time: 9, deduction_time: 1, operation_mode: 'MACHINE', standard_output: 100, training_percent_snapshot: 80, training_percent: 100, actual_output: 640, tt_ok: 640 };
+    const m = _private.getMetrics(report, code);
+    assert.equal(m.plannedOutput, 640);
+    assert.equal(m.achievement, 1);
+    assert.equal(m.outputPerHour, 80);
+    assert.equal(_private.getMetrics({...report, actual_time: 0}, code).plannedOutput, 640);
+    assert.equal(_private.getMetrics({...report, training_percent_snapshot: null}, code).achievement, null);
+  });
+}
+
+for (const item of cases) {
+  test(item.code + ': populated TT workbook preserves target and missing training', async () => {
+    const report = { id: 1, worker_code: 'SYNTHETIC_640', full_name: 'Synthetic worker', product_code: 'SYNTHETIC', work_date: '2026-10-01', status: 'approved', process_code: item.code, actual_time: 8, total_time: 9, deduction_time: 1, standard_output: 100, training_percent_snapshot: 80, actual_output: 640, tt_ok: 640 };
+    const missing = { ...report, id: 2, worker_code: 'SYNTHETIC_MISSING', training_percent_snapshot: null, work_date: '2026-10-02' };
+    const built = await buildProcessExcelLocal({ appPath: path.join(repoRoot, 'desktop'), date: '2026-10-01', processCode: item.code, payload: { groups: { MAI_DO: { processes: [{ process: { process_code: item.code }, reports: [report, missing] }] } } } });
+    assert.equal(built.reportCount, 2);
+    const workbook = await readExcelJsWorkbook(built.buffer);
+    const sheet = workbook.getWorksheet(item.sheet);
+    const rows = new Map();
+    sheet.eachRow(row => { const code = row.getCell(2).value; if (code === report.worker_code || code === missing.worker_code) rows.set(code, row); });
+    const columns = item.code === 'MAI' ? [8, 33, 34, 35, 37] : [7, 29, 30, 31, 33];
+    const validRow = rows.get(report.worker_code), missingRow = rows.get(missing.worker_code);
+    assert.ok(validRow && missingRow);
+    assert.deepEqual(columns.map(col => validRow.getCell(col).value), [0.8, 640, 640, 1, 80]);
+    assert.equal(missingRow.getCell(columns[0]).value, null);
+    assert.equal(missingRow.getCell(columns[1]).value, null);
+    assert.equal(missingRow.getCell(columns[3]).value, null);
+  });
+}
+
+for (const code of ['MAI','DO']) {
+  test(code + ': TT deduction total preserves saved hours rather than detail sum', () => {
+    const report = { actual_time: 8, total_time: 9, deduction_time: 1, deductions: [], standard_output: 100, training_percent_snapshot: 80, actual_output: 640 };
+    assert.equal(_private.getMetrics(report, code).deductionTotal, 1);
+    assert.equal(_private.getMetrics({...report, deduction_time: null}, code).deductionTotal, null);
+    assert.equal(_private.getMetrics({...report, deduction_time: -1}, code).deductionTotal, null);
+  });
+}

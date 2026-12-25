@@ -60,14 +60,16 @@ test('P0 runtime schema verifier uses a minimum structural contract and keeps fu
 });
 
 
-test('P0 GC machine policy enforces one worker per machine and preserves physical event links', () => {
+test('P0 GC machine policy enforces configured participation capacity and preserves physical event links', () => {
   const factory = read('domain/factoryMachineRuleService.js');
   const facade = read('services/factoryMachineRuleService.js');
   assert.match(facade, /require\('\.\.\/domain\/factoryMachineRuleService'\)/);
   const createModel = read('models/productionTempCreateModel.js');
   assert.match(factory, /GC_SHARED_MACHINE_NUMBERS/);
   assert.match(factory, /DEFAULT_GC_WORKERS_PER_MACHINE = 1/);
-  assert.ok(factory.includes('occupied.worker_id<>'));
+  assert.ok(factory.includes('configured * 12'));
+  assert.ok(factory.includes('totals.some(n => n > 12'));
+  assert.ok(factory.includes('max_workers_per_machine'));
   assert.match(factory, /production_temp_machine_lines/);
   assert.match(factory, /production_report_machine_lines/);
   assert.match(createModel, /const requestedEventId = line\.machine_event_id \|\| null/);
