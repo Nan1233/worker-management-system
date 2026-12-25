@@ -811,6 +811,16 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
   setFormula(row, fixed.ngRate, `IFERROR(AH${rowNumber}/AC${rowNumber},0)`, metrics.ngRate, '0.00%');
 }
 
+function labelMaiLegacySummary(workbook) {
+  const message = 'Bảng mẫu cũ: có thể tổng hợp chung KH máy và KH công nhân. Không dùng tỷ lệ tổng hợp này làm KPI riêng. Xem Tổng hợp KH máy Mài và Tổng hợp KH CN Mài để đối chiếu từng loại KH.';
+  for (const name of ['TT Mài', 'TG-KH-TT(MÀI)']) {
+    const sheet = workbook.getWorksheet(name);
+    if (!sheet) continue;
+    const cell = sheet.getCell('A1');
+    cell.note = message;
+  }
+}
+
 function guardMaiLinkedSummary(workbook) {
   const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
   if (!sheet) return;
@@ -1065,7 +1075,7 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
     for (const block of blocks) clearBlock(sheet, block, layout);
 
     const reportsByDay = new Map();
-    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiLinkedSummary(workbook); }
+    if (sheetConfig.layout === 'MAI') { guardMaiSummaryFormulas(sheet); guardMaiLinkedSummary(workbook); labelMaiLegacySummary(workbook); }
     const legacyReports = sheetConfig.layout === 'MAI' ? reports.flatMap(report => {
       if (normalizeCode(report.operation_mode) !== 'MACHINE') return [report];
       const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;

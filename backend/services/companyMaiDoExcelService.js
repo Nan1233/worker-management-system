@@ -203,6 +203,16 @@ async function attachMachineLineDefects(reports) {
   }
 }
 
+function labelMaiLegacySummary(workbook) {
+  const message = 'Bảng mẫu cũ: có thể tổng hợp chung KH máy và KH công nhân. Không dùng tỷ lệ tổng hợp này làm KPI riêng. Xem Tổng hợp KH máy Mài và Tổng hợp KH CN Mài để đối chiếu từng loại KH.';
+  for (const name of ['TT Mài', 'TG-KH-TT(MÀI)']) {
+    const sheet = workbook.getWorksheet(name);
+    if (!sheet) continue;
+    const cell = sheet.getCell('A1');
+    cell.note = message;
+  }
+}
+
 function guardMaiLinkedSummary(workbook) {
   const sheet = workbook.getWorksheet('TG-KH-TT(MÀI)');
   if (!sheet) return;
@@ -518,6 +528,7 @@ async function buildMaiDoCompanyWorkbook(value) {
   fillMaiSheet(maiSheet, maiReports, yearMonth);
   guardMaiSummaryFormulas(maiSheet);
   guardMaiLinkedSummary(workbook);
+  labelMaiLegacySummary(workbook);
   // Worker targets are report-level snapshots, not machine/product allocations.
   const workerSheet = workbook.addWorksheet('KH công nhân Mài');
   workerSheet.addRow(['Ngày', 'Mã công nhân', 'Ca', 'ID báo cáo', 'Giờ thực tế', 'Định mức giờ', 'Tỷ lệ đào tạo', 'KH công nhân', 'TT', 'TT/KH']);
