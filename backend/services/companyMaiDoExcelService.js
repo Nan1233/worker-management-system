@@ -458,6 +458,18 @@ async function buildMaiDoCompanyWorkbook(value) {
   await fs.access(TEMPLATE_PATH);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(TEMPLATE_PATH);
+  // Resolve shared formulas before replacing any MAI data-row master cells.
+  const sharedCells = [];
+  workbook.eachSheet(sheet => sheet.eachRow({ includeEmpty: false }, row => {
+    row.eachCell({ includeEmpty: false }, cell => {
+      if (cell.value?.sharedFormula) {
+        const formula = cell.formula;
+        if (!formula) throw new Error('Không thể xác định công thức Excel: ' + sheet.name + '!' + cell.address);
+        sharedCells.push({ cell, formula, result: cell.value.result ?? '' });
+      }
+    });
+  }));
+  for (const { cell, formula, result } of sharedCells) cell.value = { formula, result };
   const maiSheet = workbook.getWorksheet('TT Mài');
   const doSheet = workbook.getWorksheet('TT Đo');
   if (!maiSheet || !doSheet) throw new Error('File mẫu Mài - Đo thiếu sheet TT Mài hoặc TT Đo');
