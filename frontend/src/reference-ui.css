@@ -352,9 +352,4 @@ button { font-family:inherit; }
 }
 
 
-/* Worker production: free horizontal space on compact desktop windows. */
-@media (min-width: 768px) and (max-width: 1439px) {
-  .worker-layout .worker-sidebar { display: none !important; }
-  .worker-layout .worker-main { margin-left: 0 !important; width: 100% !important; min-width: 0 !important; }
-  .worker-layout .worker-content { min-width: 0 !important; }
-}
+/* Desktop worker navigation is owned by WorkerLayout.css. */
