@@ -328,6 +328,18 @@ function WorkerReportEditV2({ reportSupplement }: { reportSupplement?: (report: 
       payload = buildApprovedMachineNotePatch({ note: form.note, reason: changeReason, updatedAt: report.updated_at });
       if (isK1Report) payload.extra_data = { press_date: extraData.press_date ?? "", press_box_shift: extraData.press_box_shift ?? "", k1_deduction_work: form.k1DeductionWork ?? "" };
     } else {
+    if (capabilities.processCode === "GC" && operationMode === "MANUAL" && !isCvkMode) {
+      const oldType = s(report.operation_type || report.operation).trim().toUpperCase();
+      const oldLong = ["LONG", "NEST", "NESTING", "LỒNG", "LÔNG"].includes(oldType);
+      const unchanged = s(report.operation_mode).toUpperCase() === "MANUAL"
+        && form.productName.trim() === s(report.product_name).trim()
+        && form.workDate === s(report.work_date).slice(0, 10)
+        && operationType === (oldLong ? "LONG" : "CUT");
+      if (!unchanged && !(Number(form.standardOutput) > 0)) {
+        setError("Vui lòng chờ định mức sản phẩm hợp lệ trước khi lưu.");
+        return;
+      }
+    }
     const actualHours = n(form.actualHours) + n(form.actualMinutes) / 60;
     const deductionHours = parseFlexibleTime(form.deductionTime);
     const totalHours = actualHours + (Number.isFinite(deductionHours) ? deductionHours : 0);
