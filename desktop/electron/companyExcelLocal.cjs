@@ -801,11 +801,18 @@ function writeGiaCongRow(sheet, rowNumber, report, layout, sequence) {
   }
   setCell(row, fixed.changeCount, metrics.changeCount, '0');
   setCell(row, fixed.product, safeText(report.product_code || report.product_name));
-  setFormula(row, fixed.standardOutput, plannedOutputFormula(rowNumber), metrics.standardOutput * metrics.actualTime * (metrics.trainingPercent / 100), '#,##0.00');
+  const missingGcHours = normalizeCode(report.process_code) === 'GC' && normalizeCode(report.operation_mode) === 'MACHINE' && metrics.actualTime === null;
+  if (missingGcHours) {
+    setCell(row, fixed.standardOutput, null, '#,##0.00');
+    setCell(row, fixed.achievement, null, '0.00%');
+    setCell(row, fixed.outputPerHour, null, '#,##0');
+  } else {
+    setFormula(row, fixed.standardOutput, plannedOutputFormula(rowNumber), metrics.standardOutput * metrics.actualTime * (metrics.trainingPercent / 100), '#,##0.00');
+    setFormula(row, fixed.achievement, `IFERROR(AC${rowNumber}/AB${rowNumber},0)`, metrics.achievement, '0.00%');
+    setFormula(row, fixed.outputPerHour, `IFERROR(AC${rowNumber}/H${rowNumber},0)`, metrics.outputPerHour, '#,##0');
+  }
   setCell(row, fixed.actualOutput, metrics.actualOutput, '#,##0');
-  setFormula(row, fixed.achievement, `IFERROR(AC${rowNumber}/AB${rowNumber},0)`, metrics.achievement, '0.00%');
   setCell(row, fixed.workDate, workDate, 'dd/mm/yyyy');
-  setFormula(row, fixed.outputPerHour, `IFERROR(AC${rowNumber}/H${rowNumber},0)`, metrics.outputPerHour, '#,##0');
   setCell(row, fixed.ok, metrics.ok, '#,##0');
   setFormula(row, fixed.totalNg, `SUM(AJ${rowNumber}:BB${rowNumber})`, metrics.totalNg, '#,##0');
   setFormula(row, fixed.ngRate, `IFERROR(AH${rowNumber}/AC${rowNumber},0)`, metrics.ngRate, '0.00%');
