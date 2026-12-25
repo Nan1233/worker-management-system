@@ -1,6 +1,6 @@
 /* Shared compact report list presentation for pending and approved pages. */
 .pending-reference-table { width: 100%; table-layout: auto; }
-.pending-reference-table th, .pending-reference-table td { padding: 11px 12px; vertical-align: middle; }
+.pending-reference-table th, .pending-reference-table td { padding: 5px 10px; vertical-align: middle; }
 .pending-reference-table th { white-space: nowrap; font-size: 12px; }
 .pending-reference-table td { font-size: 13px; }
 .pending-reference-table tbody tr:hover { background: #f4f8ff; }
@@ -98,7 +98,7 @@
 .pending-reference-page .pending-list-card .pending-reference-table td:nth-child(2) { display: table-cell !important; }
 .pending-reference-page .pending-reference-table { width: 100% !important; min-width: 1050px !important; table-layout: auto !important; }
 .pending-reference-page .pending-reference-table th,
-.pending-reference-page .pending-reference-table td { width: auto !important; min-width: 0 !important; max-width: none !important; padding: 10px 12px !important; box-sizing: border-box; }
+.pending-reference-page .pending-reference-table td { width: auto !important; min-width: 0 !important; max-width: none !important; padding: 5px 10px !important; box-sizing: border-box; }
 .pending-review-screen .pending-reference-table th.select-col,
 .pending-review-screen .pending-reference-table td.select-col { width: 42px !important; min-width: 42px !important; max-width: 42px !important; padding: 8px !important; }
 .pending-reference-page .pending-reference-table th.report-worker-cell,
@@ -132,8 +132,8 @@
   width: 100% !important;
   min-width: 0 !important;
   max-width: none !important;
-  height: 145px !important;
-  padding: 36px 16px !important;
+  height: 110px !important;
+  padding: 24px 16px !important;
   text-align: center !important;
   vertical-align: middle !important;
   font-size: 13px !important;
@@ -157,3 +157,6 @@
 .pending-reference-page .pending-workspace .pending-detail-card { min-height: 0; align-self: start; overflow-anchor: none; }
 .pending-reference-page .pending-table-wrap { overflow-anchor: none; scroll-behavior: auto !important; }
 .pending-reference-page .pending-reference-table tbody tr { transition: none !important; }
+
+/* Approved list: five verified numeric columns (hours, OK, NG, productivity, PP). */
+.approved-review-screen .pending-reference-table :is(th,td):nth-last-child(-n+5):not([colspan]){text-align:right!important;font-variant-numeric:tabular-nums}
