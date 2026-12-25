@@ -496,6 +496,20 @@ async function buildMaiDoCompanyWorkbook(value) {
     row.getCell(5).numFmt = '0.00%';
   }
   workerSummary.views = [{ state: 'frozen', ySplit: 1 }];
+  const machineSheet = workbook.addWorksheet('KH máy Mài');
+  machineSheet.addRow(['Ngày', 'Máy', 'Mã sản phẩm', 'ID báo cáo', 'ID dòng máy', 'Giờ chạy máy', 'KH máy', 'TT', 'TT/KH', 'Trạng thái giờ chạy']);
+  for (const report of buildMachineExcelRows(maiReports)) {
+    if (String(report.operation_mode || '').trim().toUpperCase() !== 'MACHINE') continue;
+    const hours = asNumber(report.actual_time_hours);
+    const plan = asNumber(report.maximum_output);
+    const output = asNumber(report.actual_output);
+    const status = hours === null || hours < 0 ? 'MISSING_RUN_HOURS' : (report.runHoursStatus || '');
+    const row = machineSheet.addRow([normalizeDateKey(report.work_date), report.machine_no, report.product_code || report.product_name,
+      report.id, report.excelMachineLineId ?? null, hours, plan, output,
+      plan > 0 && output !== null ? output / plan : null, status]);
+    row.getCell(9).numFmt = '0.00%';
+  }
+  machineSheet.views = [{ state: 'frozen', ySplit: 1 }];
   fillDoSheet(doSheet, doReports, yearMonth);
 
   workbook.calcProperties.fullCalcOnLoad = true;
