@@ -35,8 +35,11 @@ test("update and approval models must not commit or release a caller-owned trans
   assert.match(update, /if \(ownsTransaction\) connection\.release\(\)/);
   assert.match(approval, /const ownsTransaction = !options\.connection/);
   assert.match(approval, /if \(ownsTransaction\) await beginTransaction\(connection\)/);
-  assert.match(approval, /if \(ownsTransaction\) await rollbackReviewTransaction\(connection, error\)/);
-  assert.match(approval, /if \(ownsTransaction\) await connection\.release\(\)/);
+  const failure = approval.slice(approval.indexOf("const ownsTransaction = !options.connection"));
+  assert.match(failure, /catch \(error\) \{\s*if \(ownsTransaction\) \{\s*if \(commitAttempted\)/);
+  assert.match(failure, /const rollbackConfirmed = await rollbackReviewTransaction\(connection, error\)/);
+  assert.match(failure, /if \(!rollbackConfirmed\) \{\s*discardConnection = true/);
+  assert.match(failure, /finally \{\s*if \(ownsTransaction\) \{\s*if \(discardConnection && typeof connection\.destroy === 'function'\) connection\.destroy\(\);\s*else connection\.release\(\);/);
   assert.match(approval, /options\.postCommitCallbacks\.push\(/);
 });
 
