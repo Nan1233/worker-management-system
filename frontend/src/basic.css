@@ -41,7 +41,7 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .6; }
 img, svg { max-width: 100%; }
 a { color: inherit; }
-input:not([type=checkbox]):not([type=radio]), select, textarea {
+input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=color]):not([type=file])), select, textarea {
   width: 100%;
   min-height: 34px;
   padding: 5px 10px;
@@ -184,4 +184,4 @@ button.system-item:hover { border-color: var(--ktc-brand-200); background: var(-
 
 @media (max-width: 700px) { .ktc-page { padding: 14px 12px; } }
 
-@media(max-width:767px){.ktc-button,input:not([type=checkbox]):not([type=radio]),select,textarea{min-height:44px}}
+@media(max-width:767px){.ktc-button,input:where(:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=color]):not([type=file])),select,textarea{min-height:44px}}
