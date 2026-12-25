@@ -9,20 +9,20 @@
 }
 
 .worker-home-shell {
-  width:min(100%,760px);
+  width:100%;
   margin:0 auto;
   padding:0 18px
 }
 
 .worker-home-welcome {
   position:relative;
-  min-height:180px;
+  min-height:112px;
   display:flex;
   align-items:center;
   overflow:hidden;
   margin:10px 0 14px;
-  padding:25px 30px;
-  border-radius:18px;
+  padding:16px 20px;
+  border-radius:var(--ktc-radius-card);
   background:linear-gradient(110deg,#edf6ff 0%,#e5f1ff 58%,#eef7ff 100%);
   border:1px solid #e0ecfa
 }
@@ -55,7 +55,7 @@
 .worker-home-welcome h1 {
   margin:12px 0 7px;
   color:#102653;
-  font-size:29px;
+  font-size:calc(var(--ktc-font-size) + 7px);
   line-height:1.2;
   letter-spacing:-.035em;
   font-weight:650
@@ -103,7 +103,7 @@
 
 .worker-home-page .card {
   border:1px solid #e3eaf3;
-  border-radius:18px;
+  border-radius:var(--ktc-radius-card);
   background:var(--ktc-surface, #fff);
   box-shadow:0 7px 24px rgba(35,57,83,.045)
 }
@@ -151,7 +151,7 @@
 }
 
 .worker-home-today {
-  padding:20px 20px 21px
+  padding:12px
 }
 
 .worker-home-metrics {
@@ -230,12 +230,12 @@
 
 .worker-home-action {
   min-width:0;
-  min-height:116px;
+  min-height:84px;
   display:grid;
   grid-template-columns:56px minmax(0,1fr) 36px;
   align-items:center;
   gap:13px;
-  padding:17px;
+  padding:12px;
   border:1px solid #e4eaf2;
   border-radius:16px;
   background:var(--ktc-surface, #fff);
@@ -319,7 +319,7 @@
 }
 
 .worker-home-reports {
-  padding:18px 20px 14px
+  padding:12px
 }
 
 .worker-home-see-all {
