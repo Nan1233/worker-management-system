@@ -268,7 +268,7 @@ module.exports = {
                         const newRun = num(line.actual_time_hours);
                         const sameGross = Number(prior.machine_time_hours) === Number(line.machine_time_hours);
                         const sameDeduction = Number(prior.deduction_time_hours) === Number(line.deduction_time_hours);
-                        const unchanged = sameGross && sameDeduction && (oldRun === null || oldRun === newRun);
+                        const unchanged = sameGross && sameDeduction && oldRun === newRun;
                         const run = unchanged ? oldRun : newRun;
                         const rate = num(prior.standard_output);
                         return { ...line, actual_time_hours: run, maximum_output: unchanged ? prior.maximum_output : (run === null || rate === null ? null : run * rate),
