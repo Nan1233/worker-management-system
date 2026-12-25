@@ -1,3 +1,4 @@
+import DisplayPreferences, { useDisplaySidebar } from "../components/system/DisplayPreferences";
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Bell, ClipboardPenLine, History, Home, LogOut, UserRound, Menu } from "lucide-react";
@@ -24,7 +25,7 @@ const navigationItems: Item[] = [
 
 export default function WorkerLayout() {
   const navigate = useNavigate();
-  const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
+  const [sidebarCollapsed,setSidebarCollapsed]=useDisplaySidebar();
   const location = useLocation();
   const { can } = usePermissions();
   const { unreadCount } = useNotificationBadge(can("NOTIFICATION_VIEW"));
@@ -78,7 +79,7 @@ export default function WorkerLayout() {
         <header className="worker-header">
           <button type="button" className="worker-sidebar-toggle" aria-label={sidebarCollapsed?"Mở rộng sidebar":"Thu gọn sidebar"} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><Menu size={18}/></button>
           <button className="worker-header-brand" type="button" onClick={() => navigate("/worker")} aria-label="Về trang chủ"><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" /></button>
-          <div className="worker-header-spacer" />
+          <div className="worker-header-spacer" /><DisplayPreferences />
           {can("NOTIFICATION_VIEW")&&<button type="button" className="worker-header-notification" onClick={() => navigate("/worker/notifications")} aria-label="Thông báo">
             <Bell size={20} />
             {unreadCount > 0 && <b className="worker-badge">{unreadCount > 99 ? "99+" : unreadCount}</b>}
