@@ -187,3 +187,6 @@
  .mcc-content{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
 }
 @media(max-width:420px){.mcc-toolbar .mcc-input,.mcc-toolbar .mcc-select{flex-basis:100%}.mcc-pagination{flex-wrap:wrap}.mcc-modal-actions button{flex:1 1 130px}}
+
+@media(min-width:768px){.mcc-shell[data-sidebar-collapsed=true]{--mcc-sidebar-w:56px}.mcc-shell[data-sidebar-collapsed=true] :is(.mcc-brand>span:not(.mcc-brand-mark),.mcc-nav-heading,.mcc-nav-link span,.mcc-nav-tag,.mcc-back span){display:none}.mcc-shell[data-sidebar-collapsed=true] :is(.mcc-brand,.mcc-nav-link,.mcc-back){justify-content:center;padding:8px}.mcc-shell[data-sidebar-collapsed=true] .mcc-nav{padding:4px}.mcc-shell[data-sidebar-collapsed=true] .mcc-back{margin:8px 4px}}
+@media(max-width:767px){.mcc-desktop-toggle{display:none}}
