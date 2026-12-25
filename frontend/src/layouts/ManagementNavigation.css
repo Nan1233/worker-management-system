@@ -9,8 +9,8 @@
 .management-layout .management-menu button,.management-layout .management-sidebar-account button{width:100%!important;min-width:0!important;height:36px!important;min-height:36px!important;display:flex!important;flex:0 0 36px!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;padding:0 11px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#52627a!important;font-size:13px!important;font-weight:550!important;text-align:left!important;white-space:nowrap!important;box-shadow:none!important;cursor:pointer}
 .management-layout .management-menu button svg,.management-layout .management-sidebar-account button svg{width:18px!important;height:18px!important;flex:0 0 18px!important;color:#8492a6!important}
 .management-layout .management-menu button:hover,.management-layout .management-sidebar-account button:hover{background:#f2f5f9!important;color:#175fae!important}
-.management-layout .management-menu button.active,.management-layout .management-sidebar-account button.active{background:#eaf2ff!important;color:#155db5!important;font-weight:700!important;box-shadow:inset 3px 0 #2878d4!important}
-.management-layout .management-menu button.active svg,.management-layout .management-sidebar-account button.active svg{color:#2878d4!important}
+.management-layout .management-menu button.active,.management-layout .management-sidebar-account button.active{background:#eaf2ff!important;color:var(--ktc-primary)!important;font-weight:700!important;box-shadow:inset 3px 0 #2878d4!important}
+.management-layout .management-menu button.active svg,.management-layout .management-sidebar-account button.active svg{color:var(--ktc-primary)!important}
 .management-layout .management-sidebar-account{display:flex;flex-direction:column;gap:3px;padding:8px 1px 10px;border-top:1px solid #edf0f4}
 .management-layout .management-sidebar-account button.management-logout{color:#9b3940!important}
 .management-layout .management-sidebar-account button.management-logout svg{color:#b45b61!important}
@@ -26,7 +26,7 @@
 .management-layout .management-date{height:36px!important;padding:0 11px!important;display:inline-flex!important;align-items:center!important;gap:7px!important;border:1px solid #e8edf3!important;border-radius:8px!important;background:var(--ktc-surface)!important;color:#64748b!important;font-size:11px!important;font-weight:600!important}
 .management-layout .management-date svg{color:#71839b}
 .management-layout .management-notification{position:relative!important;width:38px!important;height:38px!important;display:grid!important;place-items:center!important;border:1px solid #e8edf3!important;border-radius:8px!important;background:var(--ktc-surface)!important;color:#53647b!important;cursor:pointer}
-.management-layout .management-notification:hover,.management-layout .management-notification.active{background:#eef4fc!important;color:#1d65b5!important}
+.management-layout .management-notification:hover,.management-layout .management-notification.active{background:#eef4fc!important;color:var(--ktc-primary)!important}
 .management-layout .management-notification b{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;display:grid;place-items:center;border-radius:99px;background:#e34d59;color:#fff;font-size:9px}
 .management-layout .management-user{height:42px!important;display:flex!important;align-items:center!important;gap:8px!important;padding:2px 4px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:#33465f!important;cursor:pointer}
 .management-layout .management-user:hover{background:#f4f6fa!important}
@@ -61,12 +61,12 @@
  .management-layout .management-mobile-nav>button{position:relative!important;min-width:0!important;min-height:54px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;margin:0 2px!important;padding:0 2px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#718096!important;font-size:11px!important;font-weight:600!important;overflow:hidden!important}
  .management-layout .management-mobile-nav>button svg{width:18px!important;height:18px!important;flex:0 0 18px!important}
  .management-layout .management-mobile-nav>button span{display:block!important;width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
- .management-layout .management-mobile-nav>button.active{background:#edf4ff!important;color:#1d65b5!important}
+ .management-layout .management-mobile-nav>button.active{background:#edf4ff!important;color:var(--ktc-primary)!important}
  .management-layout .management-mobile-nav .management-badge{position:absolute!important;top:1px!important;right:13%!important;min-width:15px!important;height:15px!important;margin:0!important;padding:0 3px!important;font-size:8px!important}
  .management-layout .management-mobile-overflow{position:absolute!important;right:7px!important;bottom:calc(100% + 8px)!important;width:min(300px,calc(100vw - 14px))!important;max-height:min(62vh,420px)!important;display:grid!important;grid-template-columns:1fr 1fr!important;gap:5px!important;overflow-y:auto!important;padding:9px!important;border:1px solid #e1e8f0!important;border-radius:12px!important;background:var(--ktc-surface)!important;box-shadow:0 12px 30px rgba(20,40,70,.16)!important}
  .management-layout .management-mobile-overflow button{min-width:0!important;min-height:40px!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important;padding:0 8px!important;border:0!important;border-radius:7px!important;background:#f7f9fc!important;color:#465a73!important;font-size:10px!important;text-align:left!important;overflow:hidden!important}
  .management-layout .management-mobile-overflow button span{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
- .management-layout .management-mobile-overflow button.active{background:#eaf2ff!important;color:#155db5!important}
+ .management-layout .management-mobile-overflow button.active{background:#eaf2ff!important;color:var(--ktc-primary)!important}
  .management-layout .management-mobile-overflow button.management-mobile-overflow-logout{color:#a33e45!important;background:#fff5f5!important}
 }
 
@@ -78,7 +78,7 @@
  .management-layout .management-header{background:var(--ktc-surface)!important;box-shadow:none!important;border-bottom:1px solid #e7ecf3!important}
  .management-layout .management-content{max-width:1680px;margin:0 auto;padding:24px clamp(16px,2vw,32px) 34px!important}
  .management-layout .management-menu button{min-height:42px!important;border-radius:9px!important;transition:background .15s ease,color .15s ease!important}
- .management-layout .management-menu button.active{box-shadow:none!important;background:#eaf2ff!important;color:#175eb7!important;font-weight:750!important}
+ .management-layout .management-menu button.active{box-shadow:none!important;background:#eaf2ff!important;color:var(--ktc-primary)!important;font-weight:750!important}
  .management-layout .management-menu button:hover:not(.active){background:#f4f7fb!important}
  .management-layout .management-nav-group-title{letter-spacing:.075em!important}
  .management-layout .management-sidebar-account{border-top:1px solid #edf0f5!important}
