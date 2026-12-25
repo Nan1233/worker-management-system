@@ -121,7 +121,9 @@ const kpi = (report: ProductionReport) => {
         ?? fields.standard_time_total
         ?? fields.standardTimeTotal;
     const standardSnapshot = positiveSnapshot(storedStandard);
-    const ttDinhMuc = standardSnapshot > 0
+    const gcMachine = (Number(fields.process_id) === 1 || String(fields.process_code || '').toUpperCase() === 'GC') && String(fields.operation_mode || '').toUpperCase() === 'MACHINE';
+    const gcTarget = machineLines.length ? (machineLines.every(line => line.maximum_output != null && String(line.maximum_output).trim() !== '' && Number.isFinite(Number(line.maximum_output))) ? machineLines.reduce((sum,line) => sum + Number(line.maximum_output),0) : null) : (storedStandard == null || storedStandard === '' ? null : Number(storedStandard));
+    const ttDinhMuc = gcMachine ? (gcTarget ?? 0) : standardSnapshot > 0
         ? standardSnapshot
         : (machineStandardTime > 0
             ? machineStandardTime
@@ -131,7 +133,7 @@ const kpi = (report: ProductionReport) => {
         ?? fields.nang_suat_percent_snapshot
         ?? fields.productivity_percent;
     const productivitySnapshot = positiveSnapshot(storedProductivity);
-    const nangSuat = productivitySnapshot > 0
+    const nangSuat = gcMachine ? (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0) : productivitySnapshot > 0
         ? productivitySnapshot
         : (ttDinhMuc > 0 ? actual / ttDinhMuc * 100 : 0);
 
