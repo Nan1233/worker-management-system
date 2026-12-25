@@ -550,8 +550,11 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       ? (report.machinePlannedOutput ?? report.machine_planned_output
         ?? report.machinePerformance?.maximum_output ?? report.machine_performance?.maximum_output ?? null)
       : null;
-    if (code === "MAI" && maiMachineCapacity !== null && maiMachineCapacity !== undefined) {
-      values.machinePlannedOutput = asNumeric(maiMachineCapacity);
+    if (code === "MAI" && String(report.operation_mode || '').trim().toUpperCase() === 'MACHINE' && targetColumn) {
+      const capacity = asNumeric(maiMachineCapacity);
+      const status = report.runHoursStatus ?? report.machinePerformance?.runHoursStatus ?? report.machine_performance?.runHoursStatus;
+      row.getCell(toNumber(targetColumn)).note = 'KH máy: ' + (capacity === null ? 'Chưa xác định' : String(capacity))
+        + (status === 'MISSING_RUN_HOURS' ? '\nThiếu giờ chạy máy (MISSING_RUN_HOURS)' : '');
     }
     if (targetColumn && visibleHoursColumn) {
       const cell = row.getCell(toNumber(targetColumn));
