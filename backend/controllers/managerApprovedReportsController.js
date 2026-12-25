@@ -106,6 +106,9 @@ exports.getApprovedReports = async (req, res) => {
                 ELSE pr.actual_time
               END AS actual_time,
               CASE
+                WHEN UPPER(p.process_code)='GC' AND UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
+                 AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
+                THEN (SELECT CASE WHEN COUNT(ml.maximum_output)=COUNT(*) THEN SUM(ml.maximum_output) END FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                 WHEN UPPER(COALESCE(pr.operation_mode,''))='MACHINE'
                  AND EXISTS (SELECT 1 FROM production_report_machine_lines ml WHERE ml.report_id=pr.id)
                 THEN COALESCE(NULLIF((GREATEST(0,COALESCE(pr.standard_output,0))*GREATEST(0,COALESCE(pr.actual_time,0))),0),(
