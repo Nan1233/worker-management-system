@@ -204,7 +204,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
 
   if (isMai || normalizeCode(report.process_code) === 'DO') {
-    const net = (normalizeCode(report.operation_mode) === 'MACHINE' || hasMachinePerformance) && actualTime === 0 && workingTime !== null
+    const net = !isMai && (normalizeCode(report.operation_mode) === 'MACHINE' || hasMachinePerformance) && actualTime === 0 && workingTime !== null
       && deductionTime !== null && deductionTime >= 0 && workingTime >= deductionTime
       ? workingTime - deductionTime : actualTime;
     actualTime = net;

@@ -115,7 +115,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   const resolved = resolveSettings(hourlyCode ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:0, output_per_hour_formula:'ENTERED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : (inspection || maiDoWithoutMachine) ? {...settings, actual_time_formula:'DATABASE_SNAPSHOT', apply_training_percent:1, output_per_hour_formula:'ADJUSTED_OUTPUT_DIV_ACTUAL_TIME', achievement_formula:'OUTPUT_DIV_PLANNED_OUTPUT'} : settings);
   const workingTime = asNumber(report.total_time);
   const deductionTime = asNumber(report.deduction_time);
-  const actualTime = calculateActualTime(report, resolved, workingTime, deductionTime);
+  const actualTime = isMai ? asNumber(report.actual_time) : calculateActualTime(report, resolved, workingTime, deductionTime);
   const ok = hourlyCode ? strictProcessQuantity(report.tt_ok, hourlyCode) : asInteger(report.tt_ok);
   const ng = calculateNg(report);
   const fallbackEnteredOutput = ok !== null && ng.countedNg !== null ? ok + ng.countedNg : null;
@@ -139,7 +139,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   }
 
   // Explicit worker-plan mode must not apply training to both numerator and denominator.
-  const maiDoWorkerPlan = maiDo && hasMachinePerformance && resolved.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT';
+  const maiDoWorkerPlan = isMai || (maiDo && hasMachinePerformance && resolved.achievement_formula === 'OUTPUT_DIV_PLANNED_OUTPUT');
   const initialAdjustedOutput = (hourlyCode || inspection || maiDoWithoutMachine || maiDoWorkerPlan) ? enteredOutput : calculateAdjustedOutput({
     enteredOutput,
     ok,
@@ -162,7 +162,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
   });
 
   const { plannedOutput, achievement } = (maiDoWithoutMachine || maiDoWorkerPlan)
-    ? calculateMaiDoTarget({ hours: actualTime, hourlyStandard: standard, factor: resolved.apply_training_percent ? factor : 1, output: enteredOutput })
+    ? calculateMaiDoTarget({ hours: actualTime, hourlyStandard: standard, factor: isMai || resolved.apply_training_percent ? factor : 1, output: enteredOutput })
     : { plannedOutput: ratePlannedOutput, achievement: rateAchievement };
 
   // The saved machine capacity is a separate physical metric. It must not
@@ -197,7 +197,7 @@ function calculateProductionMetrics(report = {}, settings = {}) {
     plannedOutput,
     machinePlannedOutput,
     machineAchievement,
-    outputPerHour,
+    outputPerHour: isMai ? (actualTime > 0 && enteredOutput !== null ? enteredOutput / actualTime : null) : outputPerHour,
     achievement,
     runHoursStatus: machinePerformance?.runHoursStatus ?? null,
     physicalOutput,
