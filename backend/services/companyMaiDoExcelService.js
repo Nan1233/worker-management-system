@@ -30,7 +30,7 @@ const toNumber = (value) => {
   return Number.isFinite(numberValue) ? numberValue : 0;
 };
 
-const { parseExtraData } = require('../../shared/productionMetricPrimitives.cjs');
+const { parseExtraData, calculateMaiDoTarget, asNumber } = require('../../shared/productionMetricPrimitives.cjs');
 const readExtraData = (report) => parseExtraData(report?.extra_data);
 
 const extraDataValue = (report, key) => {
@@ -254,6 +254,16 @@ const fillMaiSheet = (sheet, reports, yearMonth) => {
         row.getCell(5).note = 'KH máy: ' + (capacity == null ? 'Chưa xác định' : String(capacity))
           + '\nGiờ chạy máy: ' + (run == null ? 'Chưa xác định' : String(run))
           + (report.runHoursStatus === 'MISSING_RUN_HOURS' ? '\nMISSING_RUN_HOURS' : '');
+        const worker = report.excelWorkerSnapshot;
+        if (worker) {
+          const savedTraining = asNumber(worker.training_percent_snapshot);
+          const hours = asNumber(worker.actual_time);
+          const target = calculateMaiDoTarget({ hours, hourlyStandard: asNumber(worker.standard_output),
+            factor: savedTraining === null || savedTraining < 0 || savedTraining > 100 ? null : savedTraining / 100,
+            output: asNumber(worker.actual_output) });
+          row.getCell(5).note += '\nGiờ thực tế công nhân: ' + (hours == null || hours < 0 ? 'Chưa xác định' : String(hours))
+            + '\nKH công nhân (toàn báo cáo): ' + (target.plannedOutput == null ? 'Chưa xác định' : String(target.plannedOutput));
+        }
       }
 
       const deductions = report.deductions || [];

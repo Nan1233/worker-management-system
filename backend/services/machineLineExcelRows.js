@@ -30,7 +30,7 @@ function buildMachineExcelRows(reports) {
       .sort(lineOrder);
     if (!lines.length) return [report];
 
-    return lines.map((line) => {
+    return lines.map((line, lineIndex) => {
       const defects = parseArray(line.defects ?? line.defects_json);
       const deductions = normalizeDeductions(line);
       const detailHours = deductions.reduce((sum, item) => sum + item.hours, 0);
@@ -85,6 +85,12 @@ function buildMachineExcelRows(reports) {
         deduction_time: deductionHours,
         standard_output: standard,
         ...(isMaiMachine ? {
+          excelWorkerSnapshot: lineIndex === 0 ? {
+            actual_time: report.actual_time,
+            standard_output: report.standard_output,
+            actual_output: report.actual_output,
+            training_percent_snapshot: report.training_percent_snapshot
+          } : null,
           actual_time_hours: savedRunHours,
           maximum_output: performance.maximum_output,
           runHoursStatus: performance.runHoursStatus
