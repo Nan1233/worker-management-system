@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, ClipboardPenLine, History, Home, LogOut, UserRound } from "lucide-react";
+import { Bell, ClipboardPenLine, History, Home, LogOut, UserRound, Menu } from "lucide-react";
 import { logout } from "../services/authService";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNotificationBadge } from "../hooks/useNotificationBadge";
@@ -23,6 +24,7 @@ const navigationItems: Item[] = [
 
 export default function WorkerLayout() {
   const navigate = useNavigate();
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
   const location = useLocation();
   const { can } = usePermissions();
   const { unreadCount } = useNotificationBadge(can("NOTIFICATION_VIEW"));
@@ -43,7 +45,7 @@ export default function WorkerLayout() {
   };
 
   return (
-    <div className="worker-layout">
+    <div className="worker-layout" data-sidebar-collapsed={sidebarCollapsed}>
       <aside className="worker-sidebar">
         <button className="worker-brand" type="button" onClick={() => navigate("/worker")}>
           <img src="/ktc-hanoi-logo.png" alt="KTC HANOI" className="worker-brand-logo" />
@@ -57,7 +59,7 @@ export default function WorkerLayout() {
           {visibleItems.map((item) => {
             const Icon = item.icon;
             return (
-              <button key={`${item.path}-${item.label}`} type="button" className={active(item) ? "active" : ""} onClick={() => navigate(item.path)}>
+              <button key={`${item.path}-${item.label}`} title={item.label} aria-label={item.label} type="button" className={active(item) ? "active" : ""} onClick={() => navigate(item.path)}>
                 <Icon size={18} />
                 <span>{item.label}</span>
                 {item.icon === Bell && unreadCount > 0 && <b className="worker-badge">{unreadCount > 99 ? "99+" : unreadCount}</b>}
@@ -66,7 +68,7 @@ export default function WorkerLayout() {
           })}
         </nav>
 
-        <button className="worker-logout" type="button" onClick={() => void handleLogout()}>
+        <button className="worker-logout" aria-label="Đăng xuất" title="Đăng xuất" type="button" onClick={() => void handleLogout()}>
           <LogOut size={18} />
           <span>Đăng xuất</span>
         </button>
@@ -74,6 +76,7 @@ export default function WorkerLayout() {
 
       <section className="worker-main">
         <header className="worker-header">
+          <button type="button" className="worker-sidebar-toggle" aria-label={sidebarCollapsed?"Mở rộng sidebar":"Thu gọn sidebar"} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><Menu size={18}/></button>
           <button className="worker-header-brand" type="button" onClick={() => navigate("/worker")} aria-label="Về trang chủ"><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" /></button>
           <div className="worker-header-spacer" />
           {can("NOTIFICATION_VIEW")&&<button type="button" className="worker-header-notification" onClick={() => navigate("/worker/notifications")} aria-label="Thông báo">
