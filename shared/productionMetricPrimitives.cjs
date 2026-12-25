@@ -217,9 +217,6 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
   const positiveDetails = (value) => parseJsonArray(value)
     .map((item) => ({ ...item, hours: positiveHours(item?.hours) }))
     .filter((item) => item.hours > 0);
-  const rawReportDeductions = parseJsonArray(report.deductions);
-  const reportDeductions = positiveDetails(rawReportDeductions);
-  const allowReportFallback = lines.length === 1;
   let workingTime = 0;
   let deductionTime = 0;
   let actualTime = 0;
@@ -243,31 +240,25 @@ function calculateGcMachineLineMetrics(report, resolved, trainingPercent, factor
     const rawLineDeductions = parseJsonArray(line.deductions).length
       ? parseJsonArray(line.deductions) : parseJsonArray(line.deductions_json);
     const lineDeductions = positiveDetails(rawLineDeductions);
-    if (rawLineDeductions.some(item => asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
-    const usesReportFallback = allowReportFallback && !hasSavedActualHours && !rawLineDeductions.length;
-    if (usesReportFallback && rawReportDeductions.some(item =>
-      asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
-    const reportLineDeductions = lineDeductions.length
-      ? lineDeductions
-      : (usesReportFallback ? reportDeductions : []);
+    if (!hasSavedActualHours && rawLineDeductions.some(item => asNumber(item?.hours) === null || asNumber(item?.hours) < 0)) validLineHours = false;
+    const reportLineDeductions = lineDeductions;
     const detailHours = reportLineDeductions.reduce((sum, item) => sum + item.hours, 0);
     const fallbackHours = Math.max(
       positiveHours(line.deduction_time_hours),
-      positiveHours(line.adjustment_minutes) / 60,
-      usesReportFallback && !reportLineDeductions.length ? positiveHours(report.deduction_time) : 0
+      positiveHours(line.adjustment_minutes) / 60
     );
     // Detailed hours and stored line hours are alternative representations
     // of the same physical deduction, not mutually exclusive sources.
     // Match the canonical backend accounting maximum; never discard a larger
     // explicit deduction when detail rows also exist.
-    const deductionHours = Math.max(detailHours, fallbackHours);
-    if (usesReportFallback && !reportLineDeductions.length
-      && report.deduction_time !== null && report.deduction_time !== undefined
-      && String(report.deduction_time).trim() !== ''
-      && (asNumber(report.deduction_time) === null || asNumber(report.deduction_time) < 0)) validLineHours = false;
+    // Saved participation hours take precedence over physical deductions.
+    const deductionHours = hasSavedActualHours && savedActualHours !== null
+      ? machineHours - savedActualHours : Math.max(detailHours, fallbackHours);
+    if (!hasSavedActualHours && !rawLineDeductions.length
+      && asNumber(line.deduction_time_hours) === null && asNumber(line.adjustment_minutes) === null) validLineHours = false;
     // Do not silently turn malformed physical deductions into zero-hour deductions.
     for (const value of [line.deduction_time_hours, line.adjustment_minutes]) {
-      if (value !== null && value !== undefined && String(value).trim() !== ''
+      if (!hasSavedActualHours && value !== null && value !== undefined && String(value).trim() !== ''
         && (asNumber(value) === null || asNumber(value) < 0)) validLineHours = false;
     }
     if (deductionHours > machineHours) validLineHours = false;
