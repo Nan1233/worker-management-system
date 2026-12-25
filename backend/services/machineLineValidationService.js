@@ -278,11 +278,15 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             // Không tin tưởng machine_time_hours thô do client gửi lên; fallback trừ
             // ngược chỉ áp dụng khi client cũ không gửi actual_time_hours.
             const deductionTimeHours = normalizedDeductions.reduce((sum, item) => sum + item.hours, 0);
+            const savedMachine = machineByCode.get(machineCode.toUpperCase());
+            const savedMaiRun = String(savedMachine?.process_code || "").trim().toUpperCase() === "MAI" && historicalMachineLines.find(saved => String(saved.machine_code || "").trim().toUpperCase() === machineCode.toUpperCase() && String(saved.product_code || "").trim() === String(productCode).trim());
+            const nullableRun = value => value == null || String(value).trim() === "" ? null : Number(value);
+            const preserveRun = savedMaiRun && nullableRun(savedMaiRun.actual_time_hours) === nullableRun(line.actual_time_hours) && Math.abs(Number(savedMaiRun.deduction_time_hours) - deductionTimeHours) < 0.000001;
             const rawActualTimeHours = Number(line.actual_time_hours);
-            const actualTimeHours = Number.isFinite(rawActualTimeHours) && line.actual_time_hours !== undefined && line.actual_time_hours !== null
+            const actualTimeHours = preserveRun ? nullableRun(savedMaiRun.actual_time_hours) : Number.isFinite(rawActualTimeHours) && line.actual_time_hours !== undefined && line.actual_time_hours !== null
                 ? Math.max(0, rawActualTimeHours)
                 : Math.max(0, (Number(line.machine_time_hours) || 0) - deductionTimeHours);
-            const machineTimeHours = k2.present ? actualTimeHours + k2.value : actualTimeHours + deductionTimeHours;
+            const machineTimeHours = preserveRun ? Number(savedMaiRun.machine_time_hours) : k2.present ? actualTimeHours + k2.value : actualTimeHours + deductionTimeHours;
             if (k2.present && [[line.machine_time_hours,machineTimeHours],[report.total_time,machineTimeHours],[report.actual_time,actualTimeHours],[report.deduction_time,deductionTimeHours],[line.deduction_time_hours,deductionTimeHours]].some(([a,b])=>a==null || a==='' || !Number.isFinite(Number(a)) || Math.abs(Number(a)-b)>0.02)) { errors[`machine_lines.${index}.hours`] = 'Giờ Kiểm 2 không khớp snapshot'; continue; }
 
             for (const item of rawDefects) {
@@ -307,11 +311,11 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
                 errors[`machine_lines.${index}`] = `Dòng máy ${index + 1} thiếu máy hoặc sản phẩm`;
                 continue;
             }
-            if (!Number.isFinite(actualTimeHours) || actualTimeHours <= 0 || actualTimeHours > 12) {
+            if (!preserveRun && (!Number.isFinite(actualTimeHours) || actualTimeHours <= 0 || actualTimeHours > 12)) {
                 errors[`machine_lines.${index}.actual_time_hours`] = `Thời gian chạy thực tế máy ${index + 1} phải lớn hơn 0 và không quá 12 giờ`;
                 continue;
             }
-            if (!Number.isFinite(machineTimeHours) || machineTimeHours > 12) {
+            if (!Number.isFinite(machineTimeHours) || (!preserveRun && machineTimeHours > 12)) {
                 errors[`machine_lines.${index}.machine_time_hours`] = `Tổng thời gian máy ${index + 1} (thực tế + trừ) không được quá 12 giờ`;
                 continue;
             }
@@ -393,7 +397,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             // Định mức là mốc chuẩn cho sản lượng OK. Cho phép sản lượng OK cao hơn
             // định mức nhưng tối đa 200%. NG không bị giới hạn bởi định mức vì số NG
             // chỉ biết chính xác sau khi công nhân khai báo chi tiết lỗi.
-            const maximumOutput = standardOutput * (String(machine.process_code || '').trim().toUpperCase() === 'MAI' ? actualTimeHours : machineTimeHours);
+            const maximumOutput = preserveRun ? nullableRun(savedMaiRun.maximum_output) : standardOutput * (String(machine.process_code || '').trim().toUpperCase() === 'MAI' ? actualTimeHours : machineTimeHours);
             const maximumOkOutput = standardOutput * machineTimeHours * 2;
             const outputMetrics = calculateProductionOutput({
                 ok: okQuantity,
@@ -431,7 +435,7 @@ const createMachineLineValidator = ({ query = defaultQuery, standardResolver: in
             });
             totalOk = can ? (quantityUnits(totalOk, "CAN") + quantityUnits(okQuantity, "CAN")) / 100 : totalOk + okQuantity;
             totalNg = can ? (quantityUnits(totalNg, "CAN") + quantityUnits(ngQuantity, "CAN")) / 100 : totalNg + ngQuantity;
-            totalMaximum += maximumOutput;
+            totalMaximum = totalMaximum === null || maximumOutput === null ? null : totalMaximum + maximumOutput;
         }
 
         return {
