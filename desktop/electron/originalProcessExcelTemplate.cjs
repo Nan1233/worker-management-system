@@ -584,10 +584,10 @@ async function renderOriginalProcessTemplate({ExcelJS, code, processData, yearMo
       const r = row.number;
       const output = asNumeric(values.output);
       const targetQuantity = gcMachine ? asNumeric(snapshot.plannedOutput) : expectedQuantity;
-      const ratio = targetQuantity !== null && targetQuantity > 0 && output !== null && (!maiDo || output >= 0)
+      const ratio = targetQuantity !== null && targetQuantity > 0 && output !== null && (!(maiDo || gcMachine) || output >= 0)
         ? output / targetQuantity : null;
       cell.value = {
-        formula: maiDo ? 'IFERROR(IF(AND(ISNUMBER(' + outputColumn + r + '),' + outputColumn + r + '>=0,' + targetColumn + r + '>0),' + outputColumn + r + '/' + targetColumn + r + ',""),"")' : 'IFERROR(IF(' + targetColumn + r + '>0,' +
+        formula: maiDo || gcMachine ? 'IFERROR(IF(AND(ISNUMBER(' + outputColumn + r + '),' + outputColumn + r + '>=0,' + targetColumn + r + '>0),' + outputColumn + r + '/' + targetColumn + r + ',""),"")' : 'IFERROR(IF(' + targetColumn + r + '>0,' +
           outputColumn + r + '/' + targetColumn + r + ',""),"")',
         result: ratio ?? ''
       };

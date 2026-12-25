@@ -1178,7 +1178,7 @@ function addSummary(workbook, payload, yearMonth) {
     const settings = formulaSettingsFor(payload, code);
     const gcGroups = new Map();
     const addHours = (sum, key, value) => {
-      sum[key] = sum[key] === null || value === null ? null : sum[key] + value;
+      sum[key] = sum[key] === null || !Number.isFinite(value) ? null : sum[key] + value;
     };
     const validHours = value => {
       const n = asNumber(value);
@@ -1274,7 +1274,7 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       const detailDeduction = reportDetailItems(report, code, 'deduction')
         .reduce((sum, value) => sum + (detailValue(value, 'deduction') || 0), 0);
       const defectItems = reportDetailItems(report, code, 'defect');
-      const strictNg = code === 'XLBV' || code === 'SX3';
+      const strictNg = code === 'XLBV' || code === 'SX3' || code === 'GC';
       const validNg = require('../../shared/productionMetricPrimitives.cjs').validProcessQuantity;
       const detailNg = strictNg && defectItems.some(value => !validNg(
         value?.defect_quantity ?? value?.ng_quantity ?? value?.quantity ?? value?.qty ?? value?.value, code))
@@ -1283,13 +1283,13 @@ function addReconciliationSheet(workbook, payload, { streaming = false } = {}) {
       // corrected display total in the process sheet. Surface legacy
       // inconsistencies so they can be repaired at their source.
       const approvedDeduction = asNumber(report.calculationSnapshot?.deductionTime
-        ?? calculateProductionMetrics(report, itemSettings).deductionTime) || 0;
-      const deductionDiff = approvedDeduction - detailDeduction;
+        ?? calculateProductionMetrics(report, itemSettings).deductionTime);
+      const deductionDiff = approvedDeduction === null ? null : approvedDeduction - detailDeduction;
       // Unknown approved NG must not reconcile as zero even when details sum to zero.
       const approvedNg = item.ng == null || !Number.isFinite(item.ng) ? null : item.ng;
       const ngDiff = approvedNg === null || detailNg === null ? null : approvedNg - detailNg;
-      const ok = ngDiff !== null && Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
-      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,approvedNg,detailNg,ngDiff,ok?'OK':ngDiff===null?'CHƯA XĐ':'LỆCH'];
+      const ok = ngDiff !== null && deductionDiff !== null && Math.abs(deductionDiff) < 0.0001 && Math.abs(ngDiff) < 0.0001;
+      const values = [config.title,item.id,item.date,item.workerCode,item.workerName,approvedDeduction,detailDeduction,deductionDiff,approvedNg,detailNg,ngDiff,ok?'OK':ngDiff===null||deductionDiff===null?'CHƯA XĐ':'LỆCH'];
       values.forEach((value, index) => {
         const cell = sheet.getCell(rowNumber, index + 1);
         cell.value = value;
