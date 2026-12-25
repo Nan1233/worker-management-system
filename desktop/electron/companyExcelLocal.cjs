@@ -914,7 +914,7 @@ function guardMaiLinkedSummary(workbook) {
     const match = /^\+?SUMIF\(('TT Mài'!\$AF\$\d+:\$AF\$\d+),([^,]+),('TT Mài'!\$(?:J|AG|AH)\$\d+:\$(?:J|AG|AH)\$\d+)\)$/i.exec(formula);
     if (!match) return;
     const [, keys, key, values] = match;
-    cell.value = { formula: 'IF(COUNTIFS('+keys+','+key+','+values+',"" )>0,"",'+formula.replace(/^\+/,'')+')', result: '' };
+    cell.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+values+',"" )>0),"",'+formula.replace(/^\+/,'')+')', result: '' };
   }));
 }
 
@@ -928,7 +928,7 @@ function guardMaiSummaryFormulas(sheet) {
       const match = /^\+?SUMIF\((\$AF\$344:\$AF\$5023),(AF\d+),(\$[A-Z]+\$344:\$[A-Z]+\$5023)\)$/i.exec(formula);
       if (match) {
         const [, keys, key, values] = match;
-        cell.value = { formula: 'IF(COUNTIFS('+keys+','+key+','+values+',"")>0,"",'+formula.replace(/^\+/,'')+')', result: '' };
+        cell.value = { formula: 'IF(OR('+key+'="",COUNTIF('+keys+','+key+')=0,COUNTIFS('+keys+','+key+','+values+',"")>0),"",'+formula.replace(/^\+/,'')+')', result: '' };
       } else if (/^\+?AH\d+\/(?:AG|J)\d+$/i.test(formula)) {
         const [numerator, denominator] = formula.replace(/^\+/,'').split('/');
         cell.value = { formula: 'IF(AND(ISNUMBER('+numerator+'),ISNUMBER('+denominator+'),'+denominator+'>0),'+numerator+'/'+denominator+',"")', result: '' };
