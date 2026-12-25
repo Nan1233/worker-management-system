@@ -372,6 +372,8 @@ exports.updateTempReport = async (req, res) => {
             operationType: validation.normalized.operation_type ?? payload.operation_type,
             workDate: payload.work_date,
             reuseValidatedMachine,
+            operationMode,
+            historicalManualReport: machinePolicy.code === "GC" ? current : null,
             knownProcessCode: current.process_code || null,
             // Existing manager-scoped reports remain editable even if the worker's assignment
             // changed after submission; report ownership and manager process scope were checked above.
