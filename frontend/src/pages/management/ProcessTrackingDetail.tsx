@@ -34,7 +34,7 @@ export default function ProcessTrackingDetail(){
  useEffect(()=>{void load();},[load]);
  const process=summary?.processes.find(x=>String(x.id)===String(processId));
  const isMai=String(process?.process_code||"").trim().toUpperCase()==="MAI"||(!process?.process_code&&Number(processId)===2);
- const missingRun=(m:Machine)=>isMai&&m.source_type==="LEGACY_UNLINKED"&&m.machine_hours===null;
+ const missingRun=(m:Machine)=>isMai&&(m.source_type==="LEGACY_UNLINKED"||m.source_type==="PHYSICAL_EVENT")&&m.machine_hours===null;
  const machines=useMemo(()=>summary?.machine_summary||[],[summary?.machine_summary]);
  const products=useMemo(()=>summary?.product_summary||[],[summary?.product_summary]);
  const workers=useMemo(()=>summary?.worker_summary||[],[summary?.worker_summary]);
