@@ -959,6 +959,25 @@ async function buildCompanyExcelLocal({ appPath, date, groupCode, payload, exist
         row.getCell(5).numFmt = '0.00%';
       }
       workerSummary.views = [{ state: 'frozen', ySplit: 1 }];
+      const machineSheet = workbook.addWorksheet('KH máy Mài');
+      machineSheet.addRow(['Ngày', 'Máy', 'Mã sản phẩm', 'ID báo cáo', 'ID dòng máy', 'Giờ chạy máy', 'KH máy', 'TT', 'TT/KH', 'Trạng thái giờ chạy']);
+      const nullable = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+      for (const report of maiReports) {
+        if (normalizeCode(report.operation_mode) !== 'MACHINE') continue;
+        const lines = getMachineLines(report).slice().sort((a, b) => num(a.sort_order) - num(b.sort_order) || num(a.id) - num(b.id));
+        for (const line of lines.length ? lines : [null]) {
+          const hours = nullable(line?.actual_time_hours);
+          const rate = nullable(line?.standard_output);
+          const plan = nullable(line?.maximum_output) ?? (hours === null || rate === null ? null : hours * rate);
+          const output = line ? Math.max(0, num(line.ok_quantity)) + Math.max(0, num(line.ng_quantity)) : null;
+          const row = machineSheet.addRow([dateKey(report.work_date), line?.machine_code ?? report.machine_no,
+            line?.product_code ?? report.product_code ?? report.product_name, report.id, line?.id ?? null,
+            hours, plan, output, plan > 0 && output !== null ? output / plan : null,
+            hours === null ? 'MISSING_RUN_HOURS' : '']);
+          row.getCell(9).numFmt = '0.00%';
+        }
+      }
+      machineSheet.views = [{ state: 'frozen', ySplit: 1 }];
     }
 
     const deductionTypes = uniqueBy(
