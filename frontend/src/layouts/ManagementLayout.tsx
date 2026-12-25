@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, Boxes, ClipboardCheck, Cog, Download, FileWarning, LayoutDashboard, MoreHorizontal, ShieldCheck, Timer, UserRound, Users, BarChart3, LogOut, CalendarDays, ChevronDown, Layers3 } from "lucide-react";
+import { Bell, Boxes, ClipboardCheck, Cog, Download, FileWarning, LayoutDashboard, MoreHorizontal, ShieldCheck, Timer, UserRound, Users, BarChart3, LogOut, CalendarDays, ChevronDown, Layers3, Menu } from "lucide-react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getStoredUser } from "../utils/authStorage";
 import { logout } from "../services/authService";
@@ -42,6 +42,7 @@ export default function ManagementLayout({role}:{role:ManagementRole}){
  const navigate=useNavigate(),location=useLocation(); const {can}=usePermissions();
  const {unreadCount}=useNotificationBadge(can("NOTIFICATION_VIEW")); const base=`/${role}`,user=getStoredUser();
  const [mobileMoreOpen,setMobileMoreOpen]=useState(false);
+ const [sidebarCollapsed,setSidebarCollapsed]=useState(false);
  const visible=items.filter(item=>item.roles.includes(role)&&can(item.permission));
  const mobileHome=visible.find(item=>item.path==="");
  const mobilePending=visible.find(item=>item.path==="reports");
@@ -60,20 +61,21 @@ export default function ManagementLayout({role}:{role:ManagementRole}){
  },[mobileMoreOpen]);
  useEffect(()=>{if(role!=="manager")return;const forbiddenMasterPath=/^\/manager\/master\/(users|processes)(?:\/|$)/.test(location.pathname);if(forbiddenMasterPath)navigate(`${base}/master/machines`,{replace:true});},[role,location.pathname,navigate,base]);
  const today=new Intl.DateTimeFormat("vi-VN",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date()).replace(/^./,m=>m.toUpperCase());
- return <div className="management-layout" data-management-role={role}>
+ return <div className="management-layout" data-management-role={role} data-sidebar-collapsed={sidebarCollapsed}>
   <aside className="management-sidebar">
    <div className="management-sidebar-brand"><img src="/ktc-hanoi-logo.png" alt="KTC HANOI" /></div>
    <nav className="management-menu" aria-label="Điều hướng quản lý">
-    {navGroups.map(group=>{const groupItems=visible.filter(item=>(group.paths as readonly string[]).includes(item.path));return groupItems.length?<section className="management-nav-group" key={group.title}><div className="management-nav-group-title">{group.title}</div>{groupItems.map(item=>{const Icon=item.icon;return <button key={item.path||"home"} type="button" className={active(item.path)?"active":""} aria-current={active(item.path)?"page":undefined} onClick={()=>navigate(base+(item.path?"/"+item.path:""))}><Icon size={18}/><span>{item.label}</span></button>;})}</section>:null;})}
+    {navGroups.map(group=>{const groupItems=visible.filter(item=>(group.paths as readonly string[]).includes(item.path));return groupItems.length?<section className="management-nav-group" key={group.title}><div className="management-nav-group-title">{group.title}</div>{groupItems.map(item=>{const Icon=item.icon;return <button key={item.path||"home"} title={item.label} aria-label={item.label} type="button" className={active(item.path)?"active":""} aria-current={active(item.path)?"page":undefined} onClick={()=>navigate(base+(item.path?"/"+item.path:""))}><Icon size={18}/><span>{item.label}</span></button>;})}</section>:null;})}
    </nav>
    <div className="management-sidebar-account">
-    <button type="button" className={active("profile")?"active":""} onClick={()=>navigate(`${base}/profile`)}><UserRound size={18}/><span>Tài khoản</span></button>
-    <button type="button" className="management-logout" onClick={handleLogout}><LogOut size={18}/><span>Đăng xuất</span></button>
+    <button type="button" aria-label="Tài khoản" title="Tài khoản" className={active("profile")?"active":""} onClick={()=>navigate(`${base}/profile`)}><UserRound size={18}/><span>Tài khoản</span></button>
+    <button type="button" aria-label="Đăng xuất" title="Đăng xuất" className="management-logout" onClick={handleLogout}><LogOut size={18}/><span>Đăng xuất</span></button>
    </div>
    <div className="management-sidebar-footer"><strong>KTC (HANOI) CO., LTD</strong><span>Production Management System</span><small>v1.0.0</small></div>
   </aside>
   <section className="management-main">
    <header className="management-header">
+    <button type="button" className="management-sidebar-toggle" aria-label={sidebarCollapsed?"Mở rộng sidebar":"Thu gọn sidebar"} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(v=>!v)}><Menu size={18}/></button>
     <div className="management-header-context"><strong>KTC Production Management</strong><span>{roleLabel[role]}</span></div>
     <div className="management-header-actions">
      <div className="management-date"><CalendarDays size={17}/><span>{today}</span></div>
