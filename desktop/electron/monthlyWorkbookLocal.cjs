@@ -1169,10 +1169,42 @@ function addSummary(workbook, payload, yearMonth) {
     const reports = sortReports(processData.reports);
     const employees = new Set(reports.map((item) => asText(item.worker_code)).filter(Boolean));
     const settings = formulaSettingsFor(payload, code);
+    const gcGroups = new Map();
+    const addHours = (sum, key, value) => {
+      sum[key] = sum[key] === null || value === null ? null : sum[key] + value;
+    };
+    const validHours = value => {
+      const n = asNumber(value);
+      return n !== null && n >= 0 ? n : null;
+    };
     const totals = reports.reduce((sum, report) => {
       const itemSettings = settingsForReport(report, settings, processData.formulaSettingsByDate || {});
       const item = reportSnapshot(report, itemSettings);
-      if (code === 'XLBV' || code === 'SX3') {
+      if (code === 'GC') {
+        const machine = normalize(report.operation_mode) === 'MACHINE';
+        const gross = validHours(machine ? report.worker_group_total_hours : report.total_time);
+        const deduction = validHours(machine ? report.worker_group_deduction_hours : report.deduction_time);
+        const actual = machine
+          ? (gross !== null && deduction !== null && deduction <= gross ? Math.round((gross - deduction) * 10000) / 10000 : null)
+          : validHours(report.actual_time);
+        const group = machine && Number(report.worker_group_id) > 0 ? String(report.worker_group_id) : null;
+        const hours = [gross, actual, deduction];
+        if (machine && !group) {
+          sum.working = sum.actual = sum.deduction = null;
+        } else if (group && gcGroups.has(group)) {
+          if (hours.some((value, index) => value !== gcGroups.get(group)[index])) {
+            sum.working = sum.actual = sum.deduction = null;
+          }
+        } else {
+          if (group) gcGroups.set(group, hours);
+          addHours(sum, 'working', gross);
+          addHours(sum, 'actual', actual);
+          addHours(sum, 'deduction', deduction);
+        }
+        sum.ok += item.ok || 0;
+        sum.ng += item.ng || 0;
+        sum.output += item.output || 0;
+      } else if (code === 'XLBV' || code === 'SX3') {
         // A missing approved value is not zero. An unresolved XLBV mapping
         // invalidates the whole monthly projection, including its time totals.
         const unresolved = code === 'XLBV' && item.training === null;
