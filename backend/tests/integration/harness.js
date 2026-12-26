@@ -19,11 +19,10 @@ const http = require('node:http');
 
 const env = process.env;
 const BACKEND_DIR = path.resolve(__dirname, '..', '..');
+const safety = require('./tidb-disposable-safety');
 const TEST_DB = String(env.KTC_IT_DB_NAME || '').trim();
-const enabled = Boolean(env.KTC_IT_DB_HOST && env.KTC_IT_DB_USER && /^ktc_it_[A-Za-z0-9_]+$/.test(TEST_DB));
-const skipReason = enabled
-  ? false
-  : 'Set KTC_IT_DB_HOST/KTC_IT_DB_USER/KTC_IT_DB_PASSWORD and KTC_IT_DB_NAME=ktc_it_* to run real-DB integration tests';
+const enabled = safety.isConfigured(env);
+const skipReason = enabled ? false : safety.SKIP_REASON;
 
 if (enabled) {
   // The app reads its configuration at require() time, so set it first.
@@ -32,7 +31,7 @@ if (enabled) {
   env.DB_USER = env.KTC_IT_DB_USER;
   env.DB_PASSWORD = env.KTC_IT_DB_PASSWORD || '';
   env.DB_NAME = TEST_DB;
-  env.DB_SSL = 'false';
+  env.DB_SSL = 'true';
   env.NODE_ENV = 'test';
   env.PORT = '0';
   env.JWT_SECRET = env.JWT_SECRET || 'integration-test-secret-integration-test-secret';
@@ -46,40 +45,52 @@ if (enabled) {
 const migrationNumber = (file) => Number(String(file).split('_')[0]);
 
 async function buildDatabase() {
+  // Validate all caller-supplied target constraints before opening a connection.
+  const target = safety.validateConfig(env);
   const mysql = require('mysql2/promise');
   const connection = await mysql.createConnection({
-    host: env.DB_HOST, port: Number(env.DB_PORT), user: env.DB_USER, password: env.DB_PASSWORD, multipleStatements: true
+    host: target.host,
+    port: target.port,
+    user: target.user,
+    password: target.password,
+    database: target.database,
+    ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+    multipleStatements: true
   });
   try {
-    await connection.query(`CREATE DATABASE IF NOT EXISTS \`${TEST_DB}\` CHARACTER SET utf8mb4`);
-    await connection.query(`USE \`${TEST_DB}\``);
-    // Drop tables instead of the database so a restricted DB user is enough.
-    const [existing] = await connection.query('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = ?', [TEST_DB]);
-    if (existing.length) {
-      await connection.query('SET FOREIGN_KEY_CHECKS=0');
-      for (const row of existing) await connection.query(`DROP TABLE IF EXISTS \`${row.name}\``);
-      await connection.query('SET FOREIGN_KEY_CHECKS=1');
+    const identity = await safety.verifyConnectionIdentity(connection, target);
+    // Inspect the already-provisioned schema, then reset tables only after identity verification.
+    const [existingTables] = await connection.query(
+      'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = ?',
+      [target.database]
+    );
+    await connection.query('SET FOREIGN_KEY_CHECKS=0');
+    for (const row of existingTables) {
+      safety.assertDestructiveTarget(target, identity);
+      const tableName = String(row.name || '').replace(/`/g, '``');
+      if (!tableName) throw new Error('Refusing to drop a table with an empty identifier');
+      await connection.query(`DROP TABLE IF EXISTS \`${tableName}\``);
     }
+    await connection.query('SET FOREIGN_KEY_CHECKS=1');
 
     const canonical = fs.readFileSync(path.join(BACKEND_DIR, 'database', 'KTC_FULL_DATABASE_CANONICAL_20260817.sql'), 'utf8')
       .replace(/^DROP DATABASE IF EXISTS worker_management;\s*$/m, '')
       .replace(/^CREATE DATABASE worker_management CHARACTER SET utf8mb4;\s*$/m, '')
       .replace(/^USE worker_management;\s*$/m, '');
+    safety.assertDestructiveTarget(target, identity);
     await connection.query(canonical);
 
     const migrations = fs.readdirSync(path.join(BACKEND_DIR, 'migrations'))
       .filter((file) => /^\d{3}_.*\.sql$/.test(file) && migrationNumber(file) >= 26)
       .sort();
     for (const file of migrations) {
+      safety.assertDestructiveTarget(target, identity);
       await connection.query(fs.readFileSync(path.join(BACKEND_DIR, 'migrations', file), 'utf8'));
     }
 
-    // Schema gaps that used to be patched here (product_standards.encoding_code, production_reports.updated_by,
-    // standard_source width) are now closed by migration 060, so these tests exercise the repository's own SQL.
-
     // Keep master data (processes, machines, products, deduction/defect types);
     // drop every person, session and report so each test starts deterministic.
-    for (const table of [
+    const resetTables = [
       'users', 'workers', 'worker_processes', 'manager_processes', 'user_sessions',
       'user_permission_overrides', 'role_permission_overrides', 'activity_logs', 'notifications',
       'production_reports_temp', 'production_temp_deductions', 'production_temp_defects',
@@ -88,7 +99,9 @@ async function buildDatabase() {
       'production_report_machine_lines', 'production_report_machine_defects', 'production_report_snapshots',
       'production_report_duplicate_locks', 'report_action_logs', 'report_edit_logs', 'report_versions',
       'report_edit_proposals', 'machine_production_events', 'machine_production_event_defects'
-    ]) {
+    ];
+    for (const table of resetTables) {
+      safety.assertDestructiveTarget(target, identity);
       await connection.query(`TRUNCATE TABLE \`${table}\``);
     }
   } finally {
