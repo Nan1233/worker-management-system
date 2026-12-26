@@ -1,0 +1,61 @@
+name: TEST TiDB grants (read-only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/test'
+    environment: TEST
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DB_HOST: ${{ secrets.TEST_DB_HOST }}
+      DB_USER: ${{ secrets.TEST_DB_USER }}
+      DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+      DB_NAME: worker_management_test
+      DB_PORT: '4000'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check required TEST secrets (never print values)
+        run: |
+          for key in DB_HOST DB_USER DB_PASSWORD; do
+            if [ -z "${!key}" ]; then echo "::error::Missing TEST environment secret for $key"; exit 1; fi
+          done
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: backend
+      - name: Read-only identity and grants
+        working-directory: backend
+        run: |
+          node <<'NODE'
+          const mysql = require('mysql2/promise');
+          (async () => {
+            const db = await mysql.createConnection({
+              host: process.env.DB_HOST, port: Number(process.env.DB_PORT),
+              user: process.env.DB_USER, password: process.env.DB_PASSWORD,
+              database: process.env.DB_NAME, ssl: { minVersion: 'TLSv1.2' },
+              connectTimeout: 10000
+            });
+            try {
+              const [identity] = await db.query('SELECT CURRENT_USER() AS current_user, DATABASE() AS current_database');
+              if (identity.length !== 1 || identity[0].current_database !== 'worker_management_test')
+                throw new Error('FAIL_CLOSED: connected database is not worker_management_test');
+              const [grants] = await db.query('SHOW GRANTS');
+              const statements = grants.flatMap(row => Object.values(row).map(String));
+              const scope = statements.filter(s => /(?:\*\.\*|worker_management_test\.\*|\x60worker_management_test\x60\.\*)/i.test(s));
+              const hasCreate = scope.some(s => /GRANT\s+(?:ALL PRIVILEGES|[^\n]*\bCREATE\b)/i.test(s));
+              const hasAlter = scope.some(s => /GRANT\s+(?:ALL PRIVILEGES|[^\n]*\bALTER\b)/i.test(s));
+              console.log('Database identity: PASS (worker_management_test)');
+              console.log('CURRENT_USER():', identity[0].current_user);
+              console.log('SHOW GRANTS count:', statements.length);
+              console.log('CREATE privilege (direct grants, preliminary):', hasCreate ? 'PRESENT' : 'NOT_DETECTED');
+              console.log('ALTER privilege (direct grants, preliminary):', hasAlter ? 'PRESENT' : 'NOT_DETECTED');
+              console.log('No DDL or data writes executed.');
+            } finally { await db.end(); }
+          })().catch(err => { console.error('Read-only grants check failed:', err.code || err.message); process.exitCode = 1; });
+          NODE
